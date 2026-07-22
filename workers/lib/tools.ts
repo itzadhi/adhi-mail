@@ -17,11 +17,11 @@
 import type { EmailFull } from "./schemas";
 import {
 	getMailboxStub,
+	getDirectoryStub,
 	getFullEmail,
 	getFullThread,
 	buildQuotedReplyBlock,
 	textToHtml,
-	listMailboxes,
 	generateMessageId,
 	buildReferencesChain,
 	buildThreadingHeaders,
@@ -46,7 +46,7 @@ type RateLimitStub = {
 // ── list_mailboxes ─────────────────────────────────────────────────
 
 export async function toolListMailboxes(env: Env) {
-	return listMailboxes(env.BUCKET);
+	return (await getDirectoryStub(env).list()).map((m) => ({ id: m.email, email: m.email }));
 }
 
 // ── list_emails ────────────────────────────────────────────────────

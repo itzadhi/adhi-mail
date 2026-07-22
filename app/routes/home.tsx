@@ -12,7 +12,7 @@ import {
 	Text,
 	useKumoToastManager,
 } from "@cloudflare/kumo";
-import { EnvelopeIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { CopyIcon, EnvelopeIcon, KeyIcon, PlusIcon, SignOutIcon, TrashIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router";
@@ -23,9 +23,10 @@ import {
 	useMailboxes,
 } from "~/queries/mailboxes";
 import { queryKeys } from "~/queries/keys";
+import MailboxAvatar from "~/components/MailboxAvatar";
 
 export function meta() {
-	return [{ title: "Agentic Inbox" }];
+	return [{ title: "Adhi Mail" }];
 }
 
 export default function HomeRoute() {
@@ -55,6 +56,43 @@ export default function HomeRoute() {
 		email: string;
 	} | null>(null);
 	const [isDeleting, setIsDeleting] = useState(false);
+	const [isApiOpen, setIsApiOpen] = useState(false);
+	const [apiKeys, setApiKeys] = useState<{ id: string; createdAt: string }[]>([]);
+	const [newApiKey, setNewApiKey] = useState("");
+	const [isApiBusy, setIsApiBusy] = useState(false);
+
+	const loadApiKeys = async () => {
+		const response = await fetch("/api/auth/api-keys");
+		if (response.ok) {
+			const data = await response.json() as { keys?: { id: string; createdAt: string }[] };
+			setApiKeys(data.keys || []);
+		}
+	};
+
+	useEffect(() => { void loadApiKeys(); }, []);
+
+	const generateApiKey = async () => {
+		setIsApiBusy(true);
+		try {
+			const response = await fetch("/api/auth/api-keys", { method: "POST" });
+			const data = await response.json() as { key?: string; error?: string };
+			if (!response.ok || !data.key) throw new Error(data.error || "Could not generate API key");
+			setNewApiKey(data.key);
+			await loadApiKeys();
+		} catch (error) { toastManager.add({ title: error instanceof Error ? error.message : "Could not generate API key", variant: "error" }); }
+		finally { setIsApiBusy(false); }
+	};
+
+	const revokeApiKey = async (id: string) => {
+		if (!window.confirm("Revoke this personal API key? Any program using it will stop immediately.")) return;
+		setIsApiBusy(true);
+		try {
+			const response = await fetch(`/api/auth/api-keys/${id}`, { method: "DELETE" });
+			if (!response.ok) throw new Error("Could not revoke API key");
+			setApiKeys((keys) => keys.filter((key) => key.id !== id));
+		} catch (error) { toastManager.add({ title: error instanceof Error ? error.message : "Could not revoke API key", variant: "error" }); }
+		finally { setIsApiBusy(false); }
+	};
 
 	// Set default domain when config loads
 	useEffect(() => {
@@ -138,28 +176,26 @@ export default function HomeRoute() {
 		: mailboxes;
 
 	const isLoading = !configData;
+	const handleLogout = async () => {
+		try { await fetch("/api/auth/logout", { method: "POST" }); }
+		finally { window.location.assign("/login"); }
+	};
 
 	return (
-		<div className="min-h-screen bg-kumo-recessed">
+		<div className="adhi-wash min-h-screen">
 			<div className="mx-auto max-w-2xl px-4 py-8 md:px-6 md:py-16">
 				<div className="mb-8">
 					<div className="flex items-center justify-between">
-						<h1 className="text-2xl font-bold text-kumo-default">Mailboxes</h1>
-						{!isConfigured && (
-							<Button
-								variant="primary"
-								icon={<PlusIcon size={16} />}
-								onClick={() => setIsCreateOpen(true)}
-							>
-								New Mailbox
-							</Button>
-						)}
+						<div className="flex items-center gap-3">
+							<img src="/adhi-logo.png" alt="Adhi Mail" className="adhi-brand-mark h-12 w-12 rounded-2xl object-cover" />
+							<div><div className="text-xs font-bold uppercase tracking-[0.25em] text-kumo-subtle">Adhi Mail</div><h1 className="text-2xl font-bold text-kumo-default">Your inbox, your vibe.</h1></div>
+						</div>
+						<div className="flex items-center gap-2">
+							{!isConfigured && <Button variant="primary" icon={<PlusIcon size={16} />} onClick={() => setIsCreateOpen(true)}>New Mailbox</Button>}
+							<Button className="adhi-launcher-api-button" variant="secondary" icon={<KeyIcon size={16} />} onClick={() => { setIsApiOpen(true); void loadApiKeys(); }}>API Access</Button>
+							<Button variant="ghost" icon={<SignOutIcon size={16} />} onClick={() => void handleLogout()}>Log out</Button>
+						</div>
 					</div>
-					{domains.length > 0 && (
-						<p className="text-sm text-kumo-subtle mt-1">
-							{domains.join(", ")}
-						</p>
-					)}
 				</div>
 
 				{isLoading ? (
@@ -176,9 +212,7 @@ export default function HomeRoute() {
 									idx > 0 ? "border-t border-kumo-line" : ""
 								}`}
 							>
-								<div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-kumo-fill text-sm font-bold text-kumo-default">
-									{account.name.charAt(0).toUpperCase()}
-								</div>
+								<MailboxAvatar mailbox={account} editable />
 								<div className="min-w-0 flex-1">
 									<div className="text-sm font-medium text-kumo-default truncate">
 										{account.name}
@@ -239,6 +273,19 @@ export default function HomeRoute() {
 					</div>
 				)}
 			</div>
+
+			<Dialog.Root open={isApiOpen} onOpenChange={setIsApiOpen}>
+				<Dialog size="lg" className="p-6">
+					<Dialog.Title className="text-base font-semibold mb-2">Per-user API access</Dialog.Title>
+					<Dialog.Description className="text-sm text-kumo-subtle mb-4">Generate a unique backend key for your account. It can create, list, send, and permanently delete mailboxes. Never put it in browser code.</Dialog.Description>
+					{newApiKey && <div className="rounded-xl border border-white/20 bg-black/35 p-3 mb-4"><div className="text-xs font-semibold text-white">New key — shown only now</div><div className="flex gap-2 mt-2"><Input value={newApiKey} readOnly className="font-mono text-xs" /><Button className="adhi-copy-key" variant="secondary" size="sm" icon={<CopyIcon size={14} />} onClick={() => void navigator.clipboard?.writeText(newApiKey)}>Copy</Button></div></div>}
+					<div className="adhi-api-key-list rounded-xl border border-white/15 bg-white/[0.04] p-3 mb-4">
+						<div className="flex items-center justify-between gap-3 mb-3"><div><div className="text-sm font-semibold text-white">Your API keys</div><div className="text-xs text-kumo-subtle">{apiKeys.length ? `${apiKeys.length} active key${apiKeys.length === 1 ? "" : "s"}` : "No active keys"}</div></div><Button className="adhi-api-generate" variant="primary" loading={isApiBusy} onClick={() => void generateApiKey()}>Generate unique key</Button></div>
+						{apiKeys.map((key) => <div key={key.id} className="flex items-center justify-between gap-3 border-t border-white/10 pt-2 text-xs"><span className="font-mono text-kumo-subtle">Created {new Date(key.createdAt).toLocaleString()}</span><Button className="adhi-api-revoke" variant="ghost" size="sm" icon={<TrashIcon size={14} />} disabled={isApiBusy} onClick={() => void revokeApiKey(key.id)}>Revoke</Button></div>)}
+					</div>
+					<Dialog.Close render={(props) => <Button {...props} className="adhi-dialog-close" variant="secondary">Close</Button>} />
+				</Dialog>
+			</Dialog.Root>
 
 			{/* Create Dialog */}
 			<Dialog.Root open={isCreateOpen} onOpenChange={setIsCreateOpen}>
@@ -301,7 +348,7 @@ export default function HomeRoute() {
 						<div className="flex justify-end gap-2 pt-2">
 							<Dialog.Close
 								render={(props) => (
-									<Button {...props} variant="secondary" size="sm">
+									<Button {...props} className="adhi-dialog-close" variant="secondary" size="sm">
 										Cancel
 									</Button>
 								)}
@@ -342,7 +389,7 @@ export default function HomeRoute() {
 					<div className="flex justify-end gap-2">
 						<Dialog.Close
 							render={(props) => (
-								<Button {...props} variant="secondary" size="sm">
+									<Button {...props} className="adhi-dialog-close" variant="secondary" size="sm">
 									Cancel
 								</Button>
 							)}

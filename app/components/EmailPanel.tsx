@@ -210,6 +210,7 @@ export default function EmailPanel({ emailId }: { emailId: string }) {
 					<SingleMessageView
 						email={email}
 						mailboxId={mailboxId}
+						mailboxEmail={currentMailbox?.email}
 						onPreviewImage={(url, filename) =>
 							setPreviewImage({ url, filename })
 						}

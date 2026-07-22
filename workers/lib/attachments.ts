@@ -4,9 +4,11 @@
 
 /**
  * Shared attachment storage logic.
- * Eliminates the triplicated atob → Uint8Array → R2.put pattern.
+ * Attachments are stored in the mailbox Durable Object, so R2 is optional.
  */
-import type { Env } from "../types";
+import type { MailboxDO } from "../durableObject";
+
+type AttachmentStore = Pick<MailboxDO, "putAttachment">;
 
 export interface StoredAttachment {
 	id: string;
@@ -19,10 +21,11 @@ export interface StoredAttachment {
 }
 
 /**
- * Store base64-encoded attachments to R2 and return metadata for the DO.
+ * Store base64-encoded attachments in the mailbox Durable Object and return
+ * metadata for its SQLite database.
  */
 export async function storeAttachments(
-	bucket: Env["BUCKET"],
+	mailbox: AttachmentStore,
 	emailId: string,
 	attachments?: {
 		content: string;
@@ -37,12 +40,11 @@ export async function storeAttachments(
 	const results: StoredAttachment[] = [];
 	for (const att of attachments) {
 		const attachmentId = crypto.randomUUID();
-		// Sanitize filename to prevent path traversal in R2 keys
+		// Sanitize filename to prevent path traversal in storage keys
 		const safeFilename = (att.filename || "untitled").replace(/[\/\\:*?"<>|\x00-\x1f]/g, "_");
-		const key = `attachments/${emailId}/${attachmentId}/${safeFilename}`;
 		const binaryStr = atob(att.content);
 		const bytes = Uint8Array.from(binaryStr, (c) => c.charCodeAt(0));
-		await bucket.put(key, bytes);
+		await mailbox.putAttachment(attachmentId, bytes);
 		results.push({
 			id: attachmentId,
 			email_id: emailId,

@@ -10,6 +10,8 @@ export interface SignatureSettings {
 
 export interface MailboxSettings {
 	fromName?: string;
+	avatarUrl?: string;
+	theme?: "adhi" | "midnight" | "paper";
 	forwarding?: { enabled: boolean; email: string };
 	signature?: SignatureSettings;
 	autoReply?: { enabled: boolean; subject: string; message: string };

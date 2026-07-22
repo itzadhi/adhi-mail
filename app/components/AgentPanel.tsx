@@ -337,7 +337,7 @@ function AgentChatConnected({
 	};
 
 	const suggestedPrompts = [
-		"Show me the latest inbox emails",
+		"Adhi, show me the latest inbox emails",
 		"Any unread emails?",
 		"Draft a response to the latest email",
 	];
@@ -347,9 +347,9 @@ function AgentChatConnected({
 			{/* Header */}
 			<div className="flex items-center justify-between px-3 py-1.5 border-b border-kumo-line shrink-0">
 				<div className="flex items-center gap-2">
-					<Badge variant="beta">AI</Badge>
+					<span className="adhi-agent-label" aria-label="Adhi assistant">ADHI</span>
 					<span className="text-xs text-kumo-subtle">
-						Email Agent
+						Adhi Mail Assistant
 					</span>
 				</div>
 				<div className="flex items-center gap-1">
@@ -385,8 +385,7 @@ function AgentChatConnected({
 							/>
 						</div>
 						<p className="text-xs text-kumo-subtle text-center leading-relaxed px-4">
-							I can read emails, search conversations, and draft
-							replies.
+							<strong className="text-white">Adhi</strong> can read emails, search conversations, summarize threads, and draft replies for your review.
 						</p>
 						<div className="flex flex-col gap-1.5 w-full">
 							{suggestedPrompts.map((prompt) => (

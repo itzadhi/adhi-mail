@@ -9,11 +9,11 @@ import {
 } from "@react-router/dev/routes";
 
 export default [
+	route("login", "routes/login.tsx"),
 	index("routes/home.tsx"),
 	route("mailbox/:mailboxId", "routes/mailbox.tsx", [
 		index("routes/mailbox-index.tsx"),
 		route("emails/:folder", "routes/email-list.tsx"),
-		route("settings", "routes/settings.tsx"),
 		route("search", "routes/search-results.tsx"),
 	]),
 	route("*", "routes/not-found.tsx"),

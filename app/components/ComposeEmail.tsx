@@ -111,6 +111,7 @@ export default function ComposeEmail() {
 							type="button"
 							variant="ghost"
 							size="sm"
+							className="adhi-compose-discard"
 							onClick={closeComposeModal}
 							disabled={isSending}
 						>
@@ -121,6 +122,7 @@ export default function ComposeEmail() {
 								type="button"
 								variant="secondary"
 								size="sm"
+								className="adhi-compose-draft"
 								loading={isSavingDraft}
 								disabled={isSending}
 								icon={<FloppyDiskIcon size={14} />}
@@ -132,6 +134,7 @@ export default function ComposeEmail() {
 								type="submit"
 								variant="primary"
 								size="sm"
+								className="adhi-compose-send"
 								loading={isSending}
 								disabled={isSavingDraft || isSending}
 								icon={<PaperPlaneTiltIcon size={14} />}

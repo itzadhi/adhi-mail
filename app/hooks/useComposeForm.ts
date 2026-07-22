@@ -249,6 +249,8 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 			html: body,
 			text: htmlToPlainText(body),
 		};
+		const confirmed = window.confirm(`Adhi Mail warning: send this message to ${toRecipients.join(", ")} now?\n\nSending is permanent. Review the recipient, subject, and message before continuing.`);
+		if (!confirmed) return;
 		const draftId = composeOptions.draftEmail?.id; const mode = composeOptions.mode; const originalId = composeOptions.originalEmail?.id || composeOptions.draftEmail?.in_reply_to;
 		setIsSending(true); toastManager.add({ title: "Sending email..." });
 		try {

@@ -151,7 +151,7 @@ export default function ComposePanel() {
 				{/* Footer actions */}
 				<div className="mt-auto px-4 py-3 border-t border-kumo-line bg-kumo-fill/30 shrink-0 md:px-6">
 					<div className="flex items-center justify-between">
-						<Button type="button" variant="ghost" size="sm" onClick={closeCompose} disabled={isSending}>
+						<Button type="button" variant="ghost" size="sm" className="adhi-compose-discard" onClick={closeCompose} disabled={isSending}>
 							Discard
 						</Button>
 						<div className="flex items-center gap-2">
@@ -159,6 +159,7 @@ export default function ComposePanel() {
 								type="button"
 								variant="secondary"
 								size="sm"
+								className="adhi-compose-draft"
 								loading={isSavingDraft}
 								disabled={isSending}
 								icon={<FloppyDiskIcon size={14} />}
@@ -170,6 +171,7 @@ export default function ComposePanel() {
 								type="submit"
 								variant="primary"
 								size="sm"
+								className="adhi-compose-send"
 								loading={isSending}
 								disabled={isSavingDraft || isSending}
 								icon={<PaperPlaneTiltIcon size={14} />}

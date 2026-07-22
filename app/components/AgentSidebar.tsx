@@ -44,13 +44,13 @@ export default function AgentSidebar() {
 	const [activeTab, setActiveTab] = useState<"agent" | "mcp">("agent");
 
 	return (
-		<div className="flex flex-col h-full">
+		<div className="adhi-agent-sidebar flex flex-col h-full">
 			{/* Tab bar */}
 			<div className="flex items-center border-b border-kumo-line shrink-0">
 				<button
 					type="button"
 					onClick={() => setActiveTab("agent")}
-					className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 bg-transparent cursor-pointer ${
+					className={`adhi-agent-tab flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 bg-transparent cursor-pointer ${
 						activeTab === "agent"
 							? "border-kumo-brand text-kumo-default"
 							: "border-transparent text-kumo-subtle hover:text-kumo-default"
@@ -62,7 +62,7 @@ export default function AgentSidebar() {
 				<button
 					type="button"
 					onClick={() => setActiveTab("mcp")}
-					className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 bg-transparent cursor-pointer ${
+					className={`adhi-agent-tab flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 bg-transparent cursor-pointer ${
 						activeTab === "mcp"
 							? "border-kumo-brand text-kumo-default"
 							: "border-transparent text-kumo-subtle hover:text-kumo-default"

@@ -9,10 +9,26 @@
  * threading, HTML utilities, and tool-logic (getFullEmail / getFullThread).
  */
 import type { MailboxDO } from "../durableObject";
+import type { MailboxDirectory } from "../directory";
 import type { EmailFull } from "./schemas";
 import { Folders } from "../../shared/folders";
 import type { Env } from "../types";
 import { formatQuotedDate } from "../../shared/dates";
+
+export interface DirectoryStub {
+	list(): Promise<{ email: string; name: string; settings: Record<string, unknown> }[]>;
+	get(email: string): Promise<{ email: string; name: string; settings: Record<string, unknown> } | null>;
+	put(record: { email: string; name: string; settings: Record<string, unknown> }): Promise<void>;
+	ensureDefaults(): Promise<void>;
+	delete(email: string): Promise<boolean>;
+	putLoginOtp(email: string, record: { hash: string; expiresAt: number; attempts: number; lastSentAt: number }): Promise<void>;
+	getLoginOtp(email: string): Promise<{ hash: string; expiresAt: number; attempts: number; lastSentAt: number } | null>;
+	deleteLoginOtp(email: string): Promise<boolean>;
+	putApiKey(record: { id: string; email: string; hash: string; createdAt: string }): Promise<void>;
+	listApiKeys(email: string): Promise<{ id: string; email: string; createdAt: string }[]>;
+	getApiKeyByHash(hash: string): Promise<{ id: string; email: string; hash: string; createdAt: string } | null>;
+	deleteApiKey(id: string, email: string): Promise<boolean>;
+}
 
 // ── DO Stub ────────────────────────────────────────────────────────
 
@@ -29,20 +45,11 @@ export function getMailboxStub(
 	return ns.get(id);
 }
 
-// ── Mailbox Listing ────────────────────────────────────────────────
-
-/**
- * List all mailboxes from R2 bucket metadata.
- */
-export async function listMailboxes(
-	bucket: R2Bucket,
-): Promise<{ id: string; email: string }[]> {
-	const list = await bucket.list({ prefix: "mailboxes/" });
-	return list.objects.map((obj) => {
-		const id = obj.key.replace("mailboxes/", "").replace(".json", "");
-		return { id, email: id };
-	});
+export function getDirectoryStub(env: Env): DirectoryStub {
+	return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")) as unknown as DirectoryStub;
 }
+
+// ── Mailbox Listing ────────────────────────────────────────────────
 
 // ── Sender Validation ──────────────────────────────────────────────
 
@@ -163,6 +170,16 @@ export function escapeHtml(text: string): string {
 		.replace(/'/g, "&#39;");
 }
 
+function decodeHtmlEntities(text: string): string {
+	return text
+		.replace(/&amp;/g, "&")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/&nbsp;/g, " ");
+}
+
 /**
  * Convert plain text to a simple HTML block with preserved whitespace.
  * Uses both `white-space:pre-wrap` (modern clients) and `<br>` tags
@@ -214,7 +231,7 @@ export function buildQuotedReplyBlock(original: {
 	// reply blocks are injected into the compose editor and outgoing emails
 	// where raw HTML would execute. Convert to escaped plain text instead.
 	const plainBody = stripHtmlToText(original.body);
-	const bodyToQuote = escapeHtml(plainBody).replace(/\n/g, "<br>");
+	const bodyToQuote = escapeHtml(decodeHtmlEntities(plainBody)).replace(/\n/g, "<br>");
 
 	return `<br><blockquote style="border-left: 2px solid #ccc; margin: 0; padding-left: 1em; color: #666;">On ${originalDate}, ${originalSender} wrote:<br><br>${bodyToQuote}</blockquote>`;
 }

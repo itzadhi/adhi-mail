@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
+import ContactAvatar from "~/components/ContactAvatar";
 import {
 	formatDetailDate,
 	formatShortDate,
@@ -38,6 +39,7 @@ interface ThreadMessageProps {
 }
 
 function Avatar({ isDraft, isSelf, sender }: { isDraft?: boolean; isSelf: boolean; sender: string }) {
+	if (!isDraft) return <ContactAvatar email={sender} isSelf={isSelf} />;
 	return (
 		<div
 			className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${

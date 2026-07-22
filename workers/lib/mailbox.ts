@@ -4,12 +4,13 @@
 
 /**
  * Hono middleware to handle repetitive Mailbox Durable Object instantiation.
- * Checks if the mailbox exists in R2, then instantiates the DO stub
+ * Checks if the mailbox exists in the directory Durable Object, then instantiates the DO stub
  * and attaches it to the Hono context (`c.var.mailboxStub`).
  */
 import { createMiddleware } from "hono/factory";
 import type { MailboxDO } from "../durableObject";
 import type { Env } from "../types";
+import { getDirectoryStub } from "./email-helpers";
 
 export type MailboxContext = {
 	Bindings: Env;
@@ -23,10 +24,8 @@ export const requireMailbox = createMiddleware<MailboxContext>(async (c, next) =
 	if (!rawId) return c.json({ error: "Mailbox ID required" }, 400);
 	const mailboxId = decodeURIComponent(rawId);
 
-	// Verify mailbox exists
-	const key = `mailboxes/${mailboxId}.json`;
-	const obj = await c.env.BUCKET.head(key);
-	if (!obj) {
+	const directory = getDirectoryStub(c.env);
+	if (!(await directory.get(mailboxId))) {
 		return c.json({ error: "Not found" }, 404);
 	}
 

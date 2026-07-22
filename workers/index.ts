@@ -13,13 +13,14 @@ import {
 	SenderValidationError,
 	generateMessageId,
 	buildThreadingHeaders,
-	listMailboxes,
+	getDirectoryStub,
 } from "./lib/email-helpers";
 import { SendEmailRequestSchema } from "./lib/schemas";
 import { handleReplyEmail, handleForwardEmail } from "./routes/reply-forward";
 import { Folders } from "../shared/folders";
 import type { Env } from "./types";
 import { requireMailbox, type MailboxContext } from "./lib/mailbox";
+import { DEFAULT_MAILBOX_SETTINGS, withMailboxDefaults } from "./directory";
 
 type AppContext = Context<MailboxContext>;
 
@@ -81,7 +82,12 @@ app.use("/api/*", cors({
 		return undefined;
 	},
 }));
-app.use("/api/v1/mailboxes/:mailboxId/*", requireMailbox);
+app.use("/api/v1/mailboxes/:mailboxId/*", async (c, next) => {
+	// The temp allocator creates a new mailbox, so it must run before
+	// requireMailbox tries to resolve `temp` as an existing mailbox ID.
+	if (c.req.path === "/api/v1/mailboxes/temp" && c.req.method === "POST") return next();
+	return requireMailbox(c, next);
+});
 
 // -- Config ---------------------------------------------------------
 
@@ -95,48 +101,95 @@ app.get("/api/v1/config", (c) => {
 // -- Mailboxes ------------------------------------------------------
 
 app.get("/api/v1/mailboxes", async (c) => {
-	const allMailboxes = await listMailboxes(c.env.BUCKET);
-	return c.json(allMailboxes.map((m) => ({ ...m, name: m.id })));
+	const directory = getDirectoryStub(c.env);
+	await directory.ensureDefaults();
+	const allMailboxes = await directory.list();
+	return c.json(allMailboxes.map((m) => ({ id: m.email, email: m.email, name: m.name, settings: m.settings })));
+});
+
+const CreateTempMailboxBody = z.object({
+	name: z.string().min(1).max(80).optional(),
+	domain: z.string().min(1).optional(),
+	prefix: z.string().regex(/^[a-z0-9][a-z0-9._-]{2,30}$/i).optional(),
 });
 
 app.post("/api/v1/mailboxes", async (c) => {
 	const { name, settings, email: rawEmail } = CreateMailboxBody.parse(await c.req.json());
+	if (typeof settings?.avatarUrl === "string" && settings.avatarUrl.startsWith("data:") && settings.avatarUrl.length > 120_000) {
+		return c.json({ error: "Avatar image is too large after encoding. Choose a smaller image." }, 413);
+	}
 	const email = rawEmail.toLowerCase();
 	const allowedAddresses = (c.env.EMAIL_ADDRESSES ?? []) as string[];
 	if (allowedAddresses.length > 0 && !allowedAddresses.map((a) => a.toLowerCase()).includes(email)) {
 		return c.json({ error: "Mailbox creation is restricted to configured EMAIL_ADDRESSES" }, 403);
 	}
-	const key = `mailboxes/${email}.json`;
-	if (await c.env.BUCKET.head(key)) return c.json({ error: "Mailbox already exists" }, 409);
-	const defaultSettings = { fromName: name, forwarding: { enabled: false, email: "" }, signature: { enabled: false, text: "" }, autoReply: { enabled: false, subject: "", message: "" } };
-	const finalSettings = { ...defaultSettings, ...settings };
-	await c.env.BUCKET.put(key, JSON.stringify(finalSettings));
+	const directory = getDirectoryStub(c.env);
+	if (await directory.get(email)) return c.json({ error: "Mailbox already exists" }, 409);
+	const finalRecord = withMailboxDefaults({
+		email,
+		name,
+		settings: { ...DEFAULT_MAILBOX_SETTINGS, ...settings, fromName: settings?.fromName || name },
+	});
+	await directory.put(finalRecord);
 	const stub = c.env.MAILBOX.get(c.env.MAILBOX.idFromName(email));
 	await stub.getFolders();
-	return c.json({ id: email, email, name, settings: finalSettings }, 201);
+	return c.json({ id: email, email, name, settings: finalRecord.settings }, 201);
+});
+
+// Programmatic temporary mailbox creation. Requires the session or ADHI_API_KEY.
+app.post("/api/v1/mailboxes/temp", async (c) => {
+	const body = CreateTempMailboxBody.parse(await c.req.json().catch(() => ({})));
+	const domains = (c.env.DOMAINS || "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+	const domain = (body.domain || domains[0] || "").toLowerCase();
+	if (!domain || !domains.includes(domain)) return c.json({ error: "Choose a configured mailbox domain." }, 400);
+	const directory = getDirectoryStub(c.env);
+	let email = "";
+	for (let attempt = 0; attempt < 5; attempt++) {
+		const prefix = body.prefix?.toLowerCase() || `adhi-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+		const candidate = `${prefix}@${domain}`;
+		if (!(await directory.get(candidate))) { email = candidate; break; }
+	}
+	if (!email) return c.json({ error: "Could not allocate a temporary mailbox. Try again." }, 503);
+	const name = body.name || email.split("@")[0];
+	const finalRecord = withMailboxDefaults({ email, name, settings: { ...DEFAULT_MAILBOX_SETTINGS, fromName: name } });
+	await directory.put(finalRecord);
+	const stub = c.env.MAILBOX.get(c.env.MAILBOX.idFromName(email));
+	await stub.getFolders();
+	return c.json({ id: email, email, name, expiresAt: null, settings: finalRecord.settings }, 201);
 });
 
 app.get("/api/v1/mailboxes/:mailboxId", async (c) => {
 	const mailboxId = c.req.param("mailboxId")!;
-	const obj = await c.env.BUCKET.get(`mailboxes/${mailboxId}.json`);
-	if (!obj) return c.json({ error: "Not found" }, 404);
-	return c.json({ id: mailboxId, name: mailboxId, email: mailboxId, settings: await obj.json() });
+	const directory = getDirectoryStub(c.env);
+	const record = await directory.get(mailboxId);
+	if (!record) return c.json({ error: "Not found" }, 404);
+	const normalized = withMailboxDefaults(record);
+	if (JSON.stringify(normalized) !== JSON.stringify(record)) await directory.put(normalized);
+	return c.json({ id: normalized.email, name: normalized.name, email: normalized.email, settings: normalized.settings });
 });
 
 app.put("/api/v1/mailboxes/:mailboxId", async (c) => {
 	const mailboxId = c.req.param("mailboxId")!;
-	const { settings } = (await c.req.json()) as { settings: Record<string, unknown> };
-	const key = `mailboxes/${mailboxId}.json`;
-	if (!(await c.env.BUCKET.head(key))) return c.json({ error: "Not found" }, 404);
-	await c.env.BUCKET.put(key, JSON.stringify(settings));
-	return c.json({ id: mailboxId, name: mailboxId, email: mailboxId, settings });
+	const { settings } = (await c.req.json()) as { settings?: Record<string, unknown> };
+	const directory = getDirectoryStub(c.env);
+	const record = await directory.get(mailboxId);
+	if (!record) return c.json({ error: "Not found" }, 404);
+	if (typeof settings?.avatarUrl === "string" && settings.avatarUrl.startsWith("data:") && settings.avatarUrl.length > 120_000) {
+		return c.json({ error: "Avatar image is too large after encoding. Choose a smaller image." }, 413);
+	}
+	const normalized = withMailboxDefaults({
+		...record,
+		settings: { ...record.settings, ...(settings ?? {}) },
+	});
+	await directory.put(normalized);
+	return c.json({ id: record.email, name: record.name, email: record.email, settings: normalized.settings });
 });
 
 app.delete("/api/v1/mailboxes/:mailboxId", async (c) => {
 	const mailboxId = c.req.param("mailboxId")!;
-	const key = `mailboxes/${mailboxId}.json`;
-	if (!(await c.env.BUCKET.head(key))) return c.json({ error: "Not found" }, 404);
-	await c.env.BUCKET.delete(key); // TODO: also delete DO data and R2 attachment blobs
+	const directory = getDirectoryStub(c.env);
+	if (!(await directory.get(mailboxId))) return c.json({ error: "Not found" }, 404);
+	await directory.delete(mailboxId);
 	return c.body(null, 204);
 });
 
@@ -182,7 +235,22 @@ app.post("/api/v1/mailboxes/:mailboxId/emails", async (c: AppContext) => {
 	const stub = c.var.mailboxStub;
 	const rateLimitError = await (stub as any).checkSendRateLimit();
 	if (rateLimitError) return c.json({ error: rateLimitError }, 429);
-	const attachmentData = await storeAttachments(c.env.BUCKET, messageId, attachments);
+	const attachmentData = await storeAttachments(stub, messageId, attachments);
+
+	// Confirm delivery before recording the message as sent. This keeps the UI
+	// honest when the Email Service binding, sender domain, or recipient rejects
+	// a message instead of silently showing a failed send as successful.
+	try {
+		await sendEmail(c.env.EMAIL, {
+			to, cc, bcc, from, subject, html, text,
+			attachments: attachments?.map((att) => ({ content: att.content, filename: att.filename, type: att.type, disposition: att.disposition || "attachment", contentId: att.contentId })),
+			...(in_reply_to ? { headers: buildThreadingHeaders(in_reply_to, references || []) } : {}),
+		});
+	} catch (e) {
+		await stub.deleteAttachmentData(attachmentData.map((att) => att.id));
+		console.error("Email delivery failed:", (e as Error).message);
+		return c.json({ error: `Email delivery failed: ${(e as Error).message}` }, 502);
+	}
 
 	await stub.createEmail(Folders.SENT, {
 		id: messageId, subject, sender: fromEmail, recipient: toStr,
@@ -201,13 +269,6 @@ app.post("/api/v1/mailboxes/:mailboxId/emails", async (c: AppContext) => {
 		]),
 	}, attachmentData);
 
-	c.executionCtx.waitUntil(
-		sendEmail(c.env.EMAIL, {
-			to, cc, bcc, from, subject, html, text,
-			attachments: attachments?.map((att) => ({ content: att.content, filename: att.filename, type: att.type, disposition: att.disposition || "attachment", contentId: att.contentId })),
-			...(in_reply_to ? { headers: buildThreadingHeaders(in_reply_to, references || []) } : {}),
-		}).catch((e) => console.error("Deferred email delivery failed:", (e as Error).message)),
-	);
 	return c.json({ id: messageId, status: "sent" }, 202);
 });
 
@@ -245,7 +306,7 @@ app.delete("/api/v1/mailboxes/:mailboxId/emails/:id", async (c: AppContext) => {
 	const id = c.req.param("id")!;
 	const attachments = await c.var.mailboxStub.deleteEmail(id);
 	if (attachments === null) return c.json({ error: "Not found" }, 404);
-	if (attachments.length > 0) await c.env.BUCKET.delete(attachments.map((att: any) => `attachments/${id}/${att.id}/${att.filename}`));
+	await c.var.mailboxStub.deleteAttachmentData(attachments.map((att: any) => att.id));
 	return c.body(null, 204);
 });
 
@@ -316,13 +377,13 @@ app.get("/api/v1/mailboxes/:mailboxId/emails/:emailId/attachments/:attachmentId"
 	const attachmentId = c.req.param("attachmentId")!;
 	const attachment = await c.var.mailboxStub.getAttachment(attachmentId);
 	if (!attachment) return c.json({ error: "Attachment not found" }, 404);
-	const obj = await c.env.BUCKET.get(`attachments/${emailId}/${attachmentId}/${attachment.filename}`);
+	const obj = await c.var.mailboxStub.getAttachmentData(attachmentId);
 	if (!obj) return c.json({ error: "Attachment file not found" }, 404);
 	const headers = new Headers();
 	headers.set("Content-Type", attachment.mimetype);
 	const sanitized = attachment.filename.replace(/[\x00-\x1f"\\]/g, "_");
 	headers.set("Content-Disposition", `attachment; filename="${sanitized}"; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`);
-	return new Response(obj.body, { headers });
+	return new Response(obj, { headers });
 });
 
 // -- Receive inbound email ------------------------------------------
@@ -364,7 +425,27 @@ async function receiveEmail(event: { raw: ReadableStream; rawSize: number }, env
 	if (!mailboxId) throw new Error("received email with no valid recipient address");
 
 	const messageId = crypto.randomUUID();
-	if (!(await env.BUCKET.head(`mailboxes/${mailboxId}.json`))) { console.log(`Ignoring email for ${mailboxId}: mailbox does not exist`); return; }
+	const directory = getDirectoryStub(env);
+	if (!(await directory.get(mailboxId))) {
+		// Email Routing can receive a new address before the user has opened the
+		// UI. Create it on first delivery so catch-all routing never silently
+		// drops a legitimate mailbox.
+		const localPart = mailboxId.split("@")[0] || mailboxId;
+		await directory.put({
+			email: mailboxId,
+			name: localPart,
+		settings: {
+			fromName: localPart,
+			avatarUrl: "/adhi-logo.png",
+			theme: "adhi",
+				forwarding: { enabled: false, email: "" },
+				signature: { enabled: false, text: "" },
+				autoReply: { enabled: false, subject: "", message: "" },
+			},
+		});
+		const newMailbox = env.MAILBOX.get(env.MAILBOX.idFromName(mailboxId));
+		await newMailbox.getFolders();
+	}
 
 	const stub = env.MAILBOX.get(env.MAILBOX.idFromName(mailboxId));
 
@@ -373,7 +454,8 @@ async function receiveEmail(event: { raw: ReadableStream; rawSize: number }, env
 		for (const att of parsedEmail.attachments) {
 			const attId = crypto.randomUUID();
 			const filename = (att.filename || "untitled").replace(/[\/\\:*?"<>|\x00-\x1f]/g, "_");
-			await env.BUCKET.put(`attachments/${messageId}/${attId}/${filename}`, att.content);
+			const content = typeof att.content === "string" ? Uint8Array.from(atob(att.content), (c) => c.charCodeAt(0)) : att.content;
+			await stub.putAttachment(attId, content);
 			attachmentData.push({ id: attId, email_id: messageId, filename, mimetype: att.mimeType,
 				size: typeof att.content === "string" ? att.content.length : att.content.byteLength,
 				content_id: att.contentId || null, disposition: att.disposition || "attachment" });

@@ -14,12 +14,15 @@ import { useUIStore } from "~/hooks/useUIStore";
 export default function MailboxRoute() {
 	const { mailboxId } = useParams<{ mailboxId: string }>();
 	// Prefetch mailbox data for child components
-	useMailbox(mailboxId);
+	const { data: mailbox } = useMailbox(mailboxId);
+	useEffect(() => {
+		document.documentElement.dataset.adhiTheme = mailbox?.settings?.theme || "adhi";
+		return () => { delete document.documentElement.dataset.adhiTheme; };
+	}, [mailbox?.settings?.theme]);
 	const prevMailboxIdRef = useRef<string | undefined>(undefined);
 	const {
 		isSidebarOpen,
 		closeSidebar,
-		isAgentPanelOpen,
 		closePanel,
 		closeComposeModal,
 	} = useUIStore();
@@ -39,7 +42,7 @@ export default function MailboxRoute() {
 	}, [mailboxId, closeComposeModal, closePanel, closeSidebar]);
 
 	return (
-		<div className="flex h-screen overflow-hidden">
+		<div className="adhi-wash flex h-screen overflow-hidden">
 			{/* Mobile sidebar overlay backdrop */}
 			{isSidebarOpen && (
 				<div
@@ -69,12 +72,10 @@ export default function MailboxRoute() {
 				</main>
 			</div>
 
-			{/* Agent + MCP sidebar -- togglable on desktop */}
-			{isAgentPanelOpen && (
-				<div className="hidden lg:flex w-[380px] shrink-0 border-l border-kumo-line flex-col bg-kumo-base overflow-hidden">
-					<AgentSidebar />
-				</div>
-			)}
+			{/* Adhi agent stays available in the mailbox workspace. */}
+			<div className="adhi-agent-panel hidden lg:flex w-[380px] shrink-0 border-l border-kumo-line flex-col bg-kumo-base overflow-hidden">
+				<AgentSidebar />
+			</div>
 
 			<ComposeEmail />
 		</div>

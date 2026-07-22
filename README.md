@@ -1,9 +1,9 @@
 <div align="center">
-  <h1>Agentic Inbox</h1>
+  <h1>Adhi Mail</h1>
   <p><em>A self-hosted email client with an AI agent, running entirely on Cloudflare Workers</em></p>
 </div>
 
-Agentic Inbox lets you send, receive, and manage emails through a modern web interface -- all powered by your own Cloudflare account. Incoming emails arrive via [Cloudflare Email Routing](https://developers.cloudflare.com/email-routing/), each mailbox is isolated in its own [Durable Object](https://developers.cloudflare.com/durable-objects/) with a SQLite database, and attachments are stored in [R2](https://developers.cloudflare.com/r2/).
+Adhi Mail lets you send, receive, and manage emails through a modern web interface -- all powered by your own Cloudflare account. Incoming emails arrive via [Cloudflare Email Routing](https://developers.cloudflare.com/email-routing/), each mailbox is isolated in its own [Durable Object](https://developers.cloudflare.com/durable-objects/) with SQLite and built-in attachment storage. This version does not require an R2 bucket.
 
 An **AI-powered Email Agent** can read your inbox, search conversations, and draft replies -- built with the [Cloudflare Agents SDK](https://developers.cloudflare.com/agents/) and [Workers AI](https://developers.cloudflare.com/workers-ai/).
 
@@ -19,7 +19,7 @@ https://github.com/cloudflare/agentic-inbox/issues/4#issuecomment-4269118513
 
 ### To set up
 
-1. Deploy to Cloudflare. The deploy flow will automatically provision R2, Durable Objects, and Workers AI. You'll be prompted for **DOMAINS**, which is the domain (yourdomain.com) you want to receive emails for (email@yourdomain.com).
+1. Deploy to Cloudflare. The deploy flow will provision Durable Objects and Workers AI; no R2 subscription or bucket is required. You'll be prompted for **DOMAINS**, which is the domain (yourdomain.com) you want to receive emails for (email@yourdomain.com).
 
      [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/agentic-inbox)
 
@@ -38,15 +38,47 @@ https://github.com/cloudflare/agentic-inbox/issues/4#issuecomment-4269118513
 ## Features
 
 - **Full email client** — Send and receive emails via Cloudflare Email Routing with a rich text composer, reply/forward threading, folder organization, search, and attachments
-- **Per-mailbox isolation** — Each mailbox runs in its own Durable Object with SQLite storage and R2 for attachments
+- **Per-mailbox isolation** — Each mailbox runs in its own Durable Object with SQLite and built-in attachment storage
 - **Built-in AI agent** — Side panel with 9 email tools for reading, searching, drafting, and sending
 - **Auto-draft on new email** — Agent automatically reads inbound emails and generates draft replies, always requiring explicit confirmation before sending
 - **Configurable and persistent** — Custom system prompts per mailbox, persistent chat history, streaming markdown responses, and tool call visibility
 
+## Programmatic API
+
+The mailbox API supports both the web session and an optional server-to-server API key. Set a secret named `ADHI_API_KEY` with Wrangler, then send it as `Authorization: Bearer <key>` or `X-Adhi-API-Key: <key>`. Never expose this key in browser code.
+
+```bash
+# Create a random temporary mailbox
+curl -X POST https://mail.itzadhi.in/api/v1/mailboxes/temp \
+  -H "Authorization: Bearer $ADHI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Temporary inbox"}'
+
+# List mailboxes
+curl https://mail.itzadhi.in/api/v1/mailboxes \
+  -H "Authorization: Bearer $ADHI_API_KEY"
+
+# Delete a mailbox and its metadata
+curl -X DELETE https://mail.itzadhi.in/api/v1/mailboxes/temp-user@itzadhi.in \
+  -H "Authorization: Bearer $ADHI_API_KEY"
+```
+
+Mailbox deletion is permanent. The API key has access to every mailbox, so keep it in a backend secret manager.
+
+Signed-in users can create a scoped personal key from Mailbox Settings → Per-user API access:
+
+```http
+POST /api/auth/api-keys
+GET  /api/auth/api-keys
+DELETE /api/auth/api-keys/:id
+```
+
+Personal keys are displayed once, stored hashed, and can be revoked from Settings. The warning confirmation shown before creation is intentional because the key can perform mailbox operations.
+
 ## Stack
 
 - **Frontend:** React 19, React Router v7, Tailwind CSS, Zustand, TipTap, `@cloudflare/kumo`
-- **Backend:** Hono, Cloudflare Workers, Durable Objects (SQLite), R2, Email Routing
+- **Backend:** Hono, Cloudflare Workers, Durable Objects (SQLite), Email Routing
 - **AI Agent:** Cloudflare Agents SDK (`AIChatAgent`), AI SDK v6, Workers AI (`@cf/moonshotai/kimi-k2.5`), `react-markdown` + `remark-gfm`
 - **Auth:** Cloudflare Access JWT validation (required outside local development)
 
@@ -60,7 +92,7 @@ npm run dev
 ### Configuration
 
 1. Set your domain in `wrangler.jsonc`
-2. Create an R2 bucket named `agentic-inbox`: `wrangler r2 bucket create agentic-inbox`
+2. No R2 bucket is needed. Mailbox metadata and attachments are stored in Durable Objects.
 
 ### Deploy
 
@@ -83,7 +115,7 @@ Any user who passes the shared Cloudflare Access policy can access all mailboxes
 ```
 ┌──────────────┐     ┌──────────────────┐     ┌─────────────────┐
 │   Browser    │────>│  Hono Worker     │────>│  MailboxDO      │
-│  React SPA   │     │  (API + SSR)     │     │  (SQLite + R2)  │
+│  React SPA   │     │  (API + SSR)     │     │  (SQLite + DO storage) │
 │  Agent Panel │     │                  │     └─────────────────┘
 └──────┬───────┘     │  /agents/* ──────┼────>┌─────────────────┐
        │             │                  │     │  EmailAgent DO  │

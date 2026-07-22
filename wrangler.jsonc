@@ -1,6 +1,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "agentic-inbox",
+	"account_id": "c289f22cdaa9309066c5ca10462aa97f",
 	"compatibility_date": "2025-11-28",
 	"main": "./workers/app.ts",
 	"observability": {
@@ -13,8 +14,9 @@
 		// Production deploys must also define POLICY_AUD and TEAM_DOMAIN.
 		// TEAM_DOMAIN may be the base Access URL or the full /cdn-cgi/access/certs URL.
 		// The worker now fails closed outside local development if Access is not configured.
-		"DOMAINS": "example.com",
-		"EMAIL_ADDRESSES": []
+		"DOMAINS": "itzadhi.in",
+		"EMAIL_ADDRESSES": [],
+		"AUTH_ALLOWED_EMAILS": "itz.adhi206@gmail.com"
 	},
 	"send_email": [
 		{
@@ -22,11 +24,10 @@
 			"remote": true
 		}
 	],
-	"r2_buckets": [
+	"routes": [
 		{
-			"binding": "BUCKET",
-			"bucket_name": "agentic-inbox",
-			"preview_bucket_name": "agentic-inbox"
+			"pattern": "mail.itzadhi.in",
+			"custom_domain": true
 		}
 	],
 	"ai": {
@@ -45,6 +46,10 @@
 			{
 				"name": "EMAIL_MCP",
 				"class_name": "EmailMCP"
+			},
+			{
+				"name": "DIRECTORY",
+				"class_name": "MailboxDirectory"
 			}
 		]
 	},
@@ -65,6 +70,12 @@
 			"tag": "v3",
 			"new_sqlite_classes": [
 				"EmailMCP"
+			]
+		},
+		{
+			"tag": "v4",
+			"new_sqlite_classes": [
+				"MailboxDirectory"
 			]
 		}
 	]

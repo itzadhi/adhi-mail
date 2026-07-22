@@ -95,34 +95,39 @@ export default function EmailIframe({ body, autoSize }: EmailIframeProps) {
 <style>
 * { box-sizing: border-box; }
 html {
-	background: #ffffff;
-	color-scheme: light;
+	background: #0b0b0c !important;
+	color-scheme: dark;
 }
 body {
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 	font-size: 14px;
 	line-height: 1.6;
-	color: #1a1a1a;
-	background: #ffffff;
+	color: #f5f5f7 !important;
+	background: #0b0b0c !important;
 	padding: ${padding};
 	margin: 0;
 	word-wrap: break-word;
 	overflow-wrap: break-word;
 	${autoSize ? "overflow: hidden;" : ""}
 }
+body, body * {
+	background-color: transparent !important;
+	color: inherit !important;
+	border-color: rgba(255,255,255,.18) !important;
+}
 [style*="position: fixed"], [style*="position:fixed"], [style*="position: absolute"], [style*="position:absolute"] {
 	position: relative !important;
 }
-a { color: #2563eb; }
+a { color: #ff887d !important; }
 img { max-width: 100%; height: auto; }
 blockquote {
-	border-left: 3px solid #d1d5db;
+	border-left: 3px solid #bdbdbd !important;
 	padding-left: 1em;
 	margin-left: 0;
-	color: #6b7280;
+	color: #b9b9c2 !important;
 }
 pre {
-	background: #f3f4f6;
+	background: rgba(255,255,255,.08) !important;
 	padding: 12px;
 	border-radius: 6px;
 	overflow-x: auto;

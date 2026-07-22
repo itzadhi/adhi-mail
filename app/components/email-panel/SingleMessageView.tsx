@@ -4,28 +4,30 @@
 
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
+import ContactAvatar from "~/components/ContactAvatar";
 import { formatDetailDate, rewriteInlineImages } from "~/lib/utils";
 import type { Email } from "~/types";
 
 interface SingleMessageViewProps {
 	email: Email;
 	mailboxId?: string;
+	mailboxEmail?: string;
 	onPreviewImage: (url: string, filename: string) => void;
 }
 
 export default function SingleMessageView({
 	email,
 	mailboxId,
+	mailboxEmail,
 	onPreviewImage,
 }: SingleMessageViewProps) {
+	const isSelf = Boolean(mailboxEmail && email.sender.toLowerCase() === mailboxEmail.toLowerCase());
 	return (
 		<div className="flex flex-col h-full">
 			<div className="px-4 py-4 border-b border-kumo-line md:px-6">
 				<div className="flex items-center justify-between gap-3">
 					<div className="flex items-center gap-2.5 min-w-0">
-						<div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-kumo-fill text-xs font-bold text-kumo-default">
-							{email.sender.charAt(0).toUpperCase()}
-						</div>
+						<ContactAvatar email={email.sender} isSelf={isSelf} />
 						<div className="min-w-0">
 							<div className="text-sm font-medium text-kumo-default truncate">
 								{email.sender}

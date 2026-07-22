@@ -570,6 +570,19 @@ export class MailboxDO extends DurableObject<Env> {
 		);
 	}
 
+	async putAttachment(id: string, content: ArrayBuffer | Uint8Array): Promise<void> {
+		await this.ctx.storage.put(`attachment:${id}`, content);
+	}
+
+	async getAttachmentData(id: string): Promise<ArrayBuffer | null> {
+		return (await this.ctx.storage.get<ArrayBuffer>(`attachment:${id}`)) ?? null;
+	}
+
+	async deleteAttachmentData(ids: string[]): Promise<void> {
+		if (ids.length === 0) return;
+		await this.ctx.storage.delete(ids.map((id) => `attachment:${id}`));
+	}
+
 	// ── Folders (Drizzle) ──────────────────────────────────────────
 
 	async getFolders() {

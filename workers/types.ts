@@ -5,4 +5,6 @@
 export interface Env extends Cloudflare.Env {
 	POLICY_AUD: string;
 	TEAM_DOMAIN: string;
+	ADHI_AUTH_SECRET: string;
+	ADHI_API_KEY: string;
 }

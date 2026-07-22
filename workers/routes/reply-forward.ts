@@ -53,7 +53,18 @@ export async function handleReplyEmail(c: AppContext) {
 		return c.json({ error: rateLimitError }, 429);
 	}
 
-	const attachmentData = await storeAttachments(c.env.BUCKET, messageId, attachments);
+	const attachmentData = await storeAttachments(stub, messageId, attachments);
+	try {
+		await sendEmail(c.env.EMAIL, {
+			to, cc, bcc, from, subject, html, text,
+			attachments: attachments?.map((att) => ({ content: att.content, filename: att.filename, type: att.type, disposition: att.disposition, contentId: att.contentId })),
+			headers: buildThreadingHeaders(originalMsgId, references),
+		});
+	} catch (e) {
+		await stub.deleteAttachmentData(attachmentData.map((att) => att.id));
+		console.error("Reply delivery failed:", (e as Error).message);
+		return c.json({ error: `Reply delivery failed: ${(e as Error).message}` }, 502);
+	}
 
 	await stub.createEmail(
 		Folders.SENT,
@@ -86,28 +97,6 @@ export async function handleReplyEmail(c: AppContext) {
 	);
 
 	await stub.markThreadRead(thread_id);
-
-	c.executionCtx.waitUntil(
-		sendEmail(c.env.EMAIL, {
-			to,
-			cc,
-			bcc,
-			from,
-			subject,
-			html,
-			text,
-			attachments: attachments?.map((att) => ({
-				content: att.content,
-				filename: att.filename,
-				type: att.type,
-				disposition: att.disposition,
-				contentId: att.contentId,
-			})),
-			headers: buildThreadingHeaders(originalMsgId, references),
-		}).catch((e) => {
-			console.error("Deferred reply delivery failed:", (e as Error).message);
-		}),
-	);
 
 	return c.json({ id: messageId, status: "sent" }, 202);
 }
@@ -143,7 +132,17 @@ export async function handleForwardEmail(c: AppContext) {
 		return c.json({ error: rateLimitError }, 429);
 	}
 
-	const attachmentData = await storeAttachments(c.env.BUCKET, messageId, attachments);
+	const attachmentData = await storeAttachments(stub, messageId, attachments);
+	try {
+		await sendEmail(c.env.EMAIL, {
+			to, cc, bcc, from, subject, html, text,
+			attachments: attachments?.map((att) => ({ content: att.content, filename: att.filename, type: att.type, disposition: att.disposition, contentId: att.contentId })),
+		});
+	} catch (e) {
+		await stub.deleteAttachmentData(attachmentData.map((att) => att.id));
+		console.error("Forward delivery failed:", (e as Error).message);
+		return c.json({ error: `Forward delivery failed: ${(e as Error).message}` }, 502);
+	}
 
 	await stub.createEmail(
 		Folders.SENT,
@@ -171,27 +170,6 @@ export async function handleForwardEmail(c: AppContext) {
 			]),
 		},
 		attachmentData,
-	);
-
-	c.executionCtx.waitUntil(
-		sendEmail(c.env.EMAIL, {
-			to,
-			cc,
-			bcc,
-			from,
-			subject,
-			html,
-			text,
-			attachments: attachments?.map((att) => ({
-				content: att.content,
-				filename: att.filename,
-				type: att.type,
-				disposition: att.disposition,
-				contentId: att.contentId,
-			})),
-		}).catch((e) => {
-			console.error("Deferred forward delivery failed:", (e as Error).message);
-		}),
 	);
 
 	return c.json({ id: messageId, status: "sent" }, 202);
