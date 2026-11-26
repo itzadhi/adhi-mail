@@ -1,0 +1,25 @@
+{
+  "name": "Adhi Mail Platform Integration Tests",
+  "variables": {
+    "sampleMailbox": "adhi@itzadhi.in"
+  },
+  "tests": [
+    {
+      "name": "Check Public BIMI Logo",
+      "method": "GET",
+      "path": "/adhi-logo.svg",
+      "assert": {
+        "status": 200,
+        "maxLatencyMs": 500
+      }
+    },
+    {
+      "name": "Verify Unauthenticated Request to Protected Route Returns 401",
+      "method": "GET",
+      "path": "/mailboxes",
+      "assert": {
+        "status": 401
+      }
+    }
+  ]
+}

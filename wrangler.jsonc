@@ -11,9 +11,6 @@
 		"nodejs_compat"
 	],
 	"vars": {
-		// Production deploys must also define POLICY_AUD and TEAM_DOMAIN.
-		// TEAM_DOMAIN may be the base Access URL or the full /cdn-cgi/access/certs URL.
-		// The worker now fails closed outside local development if Access is not configured.
 		"DOMAINS": "itzadhi.in",
 		"EMAIL_ADDRESSES": [],
 		"AUTH_ALLOWED_EMAILS": "itz.adhi206@gmail.com"
@@ -32,6 +29,50 @@
 	],
 	"ai": {
 		"binding": "AI"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "adhi-mail-db",
+			"database_id": "c758bb85-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "KV",
+			"id": "adhi_mail_kv_store"
+		}
+	],
+	"queues": {
+		"producers": [
+			{
+				"binding": "EMAIL_QUEUE",
+				"queue": "adhi-mail-emails"
+			},
+			{
+				"binding": "WEBHOOK_QUEUE",
+				"queue": "adhi-mail-webhooks"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "adhi-mail-emails",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5
+			},
+			{
+				"queue": "adhi-mail-webhooks",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5
+			}
+		]
+	},
+	"triggers": {
+		"crons": [
+			"0 0 * * *",
+			"*/15 * * * *"
+		]
 	},
 	"durable_objects": {
 		"bindings": [

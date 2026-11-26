@@ -8,6 +8,8 @@ import AgentSidebar from "~/components/AgentSidebar";
 import ComposeEmail from "~/components/ComposeEmail";
 import Header from "~/components/Header";
 import Sidebar from "~/components/Sidebar";
+import { BackgroundVideo } from "~/components/BackgroundVideo";
+import { CommandPalette } from "~/components/CommandPalette";
 import { useMailbox } from "~/queries/mailboxes";
 import { useUIStore } from "~/hooks/useUIStore";
 
@@ -25,6 +27,7 @@ export default function MailboxRoute() {
 		closeSidebar,
 		closePanel,
 		closeComposeModal,
+		openComposeModal,
 	} = useUIStore();
 
 	useEffect(() => {
@@ -42,11 +45,17 @@ export default function MailboxRoute() {
 	}, [mailboxId, closeComposeModal, closePanel, closeSidebar]);
 
 	return (
-		<div className="adhi-wash flex h-screen overflow-hidden">
+		<div className="relative adhi-wash flex h-screen overflow-hidden bg-zinc-950/90 text-zinc-100">
+			{/* Subtle blurred looping background video behind panels */}
+			<BackgroundVideo variant="app" />
+
+			{/* Command Palette (Cmd+K / Ctrl+K) */}
+			<CommandPalette onCompose={openComposeModal} />
+
 			{/* Mobile sidebar overlay backdrop */}
 			{isSidebarOpen && (
 				<div
-					className="fixed inset-0 z-30 bg-black/30 md:hidden"
+					className="fixed inset-0 z-30 bg-black/50 md:hidden"
 					onClick={closeSidebar}
 					onKeyDown={(e) => e.key === "Escape" && closeSidebar()}
 					role="button"
@@ -65,7 +74,7 @@ export default function MailboxRoute() {
 			</div>
 
 			{/* Main content */}
-			<div className="flex-1 flex flex-col min-w-0 bg-kumo-base">
+			<div className="flex-1 flex flex-col min-w-0 bg-zinc-900/60 backdrop-blur-md">
 				<Header />
 				<main className="flex-1 overflow-hidden">
 					<Outlet />
@@ -73,7 +82,7 @@ export default function MailboxRoute() {
 			</div>
 
 			{/* Adhi agent stays available in the mailbox workspace. */}
-			<div className="adhi-agent-panel hidden lg:flex w-[380px] shrink-0 border-l border-kumo-line flex-col bg-kumo-base overflow-hidden">
+			<div className="adhi-agent-panel hidden lg:flex w-[380px] shrink-0 border-l border-zinc-800 flex-col bg-zinc-900/60 backdrop-blur-md overflow-hidden">
 				<AgentSidebar />
 			</div>
 

@@ -1,130 +1,147 @@
+# Adhi Mail
+
 <div align="center">
-  <h1>Adhi Mail</h1>
-  <p><em>A self-hosted email client with an AI agent, running entirely on Cloudflare Workers</em></p>
+  <img src="./public/adhi-logo.png" alt="Adhi Mail Logo" width="96" height="96" style="border-radius: 20px;" />
+  <h3>The Developer Email Productivity Platform</h3>
+  <p><em>Running 100% on Cloudflare without R2</em></p>
 </div>
 
-Adhi Mail lets you send, receive, and manage emails through a modern web interface -- all powered by your own Cloudflare account. Incoming emails arrive via [Cloudflare Email Routing](https://developers.cloudflare.com/email-routing/), each mailbox is isolated in its own [Durable Object](https://developers.cloudflare.com/durable-objects/) with SQLite and built-in attachment storage. This version does not require an R2 bucket.
+---
 
-An **AI-powered Email Agent** can read your inbox, search conversations, and draft replies -- built with the [Cloudflare Agents SDK](https://developers.cloudflare.com/agents/) and [Workers AI](https://developers.cloudflare.com/workers-ai/).
+## 1. Overview
 
-![Agentic Inbox screenshot](./demo_app.png)
+**Adhi Mail** is an email productivity platform engineered specifically for developers, engineering teams, and automated infrastructure. Built from the ground up on Cloudflare Workers, Adhi Mail operates with **zero external paid storage dependencies and strictly no R2 buckets**, leveraging edge-native primitives:
 
+- **Runtime:** Cloudflare Workers (Hono + TypeScript), UI served via Workers Assets.
+- **Relational Storage:** Cloudflare D1 (SQLite) with SQLite FTS5 for sub-millisecond search across mailboxes, threads, messages, attachment metadata, audit logs, and rules.
+- **Cache & Tiered Storage:** Cloudflare KV for high-throughput sessions, per-user/IP rate limiting, and attachment storage (<= 5 MB with 30-day TTL).
+- **Inbound Processing:** Cloudflare Email Routing → Email Worker stream reading via PostalMime → Dev notification classifier → Rules Engine → Cloudflare Queues buffer.
+- **Outbound Delivery:** Cloudflare `send_email` binding (`EMAIL`) with full threading headers (`In-Reply-To`, `References`).
+- **Async & State:** Cloudflare Queues for webhook retries and message delivery; Cron Triggers for digests and maintenance; Durable Objects for real-time live inbox notifications.
+- **Zero-Trust Security:** Strict RBAC hierarchy (`Workspace > Mailbox > Alias`), Cloudflare Access JWT validation, signed session cookies, scoped rotatable API keys, and comprehensive audit logs.
 
-Read the blog post to learn more about Cloudflare Email Service and how to use it with the Agents SDK, MCP, and from the Wrangler CLI: [Email for Agents](https://blog.cloudflare.com/email-for-agents/).
+---
 
-## How to setup
+## 2. Architecture
 
-**Important**: Clicking the 'Deploy to Cloudflare' button is only one part of the setup. You must follow the **After deploying** steps as well. For a full step-by-step guide with screenshots, refer to this comment: 
-https://github.com/cloudflare/agentic-inbox/issues/4#issuecomment-4269118513
+```
+                    ┌─────────────────────────────────────────┐
+                    │       Cloudflare Email Routing          │
+                    └───────────────────┬─────────────────────┘
+                                        │ (Inbound Email Stream)
+                                        ▼
+                    ┌─────────────────────────────────────────┐
+                    │           Adhi Email Worker             │
+                    │   - PostalMime stream parser            │
+                    │   - Dev notification extractor          │
+                    │   - Body truncation guard (~1MB cap)    │
+                    └─────────┬───────────────────┬───────────┘
+                              │                   │
+                     (<= 5MB) │                   │ (> 5MB Metadata Only)
+                              ▼                   ▼
+                    ┌──────────────────┐ ┌────────────────────┐
+                    │  Cloudflare KV   │ │   Cloudflare D1    │
+                    │ - Attachments    │ │ - Users & Roles    │
+                    │ - Sessions       │ │ - Mailboxes        │
+                    │ - Rate limits    │ │ - Project Aliases  │
+                    │ - OTP hashes     │ │ - Messages/Threads │
+                    └──────────────────┘ │ - FTS5 Search Index│
+                                         │ - Rules & Webhooks │
+                                         │ - Audit Trail      │
+                                         └────────┬───────────┘
+                                                  │
+                                                  ▼
+                                         ┌────────────────────┐
+                                         │  Cloudflare Queue  │
+                                         │ - HMAC Webhooks    │
+                                         │ - Retry Backoff    │
+                                         └────────────────────┘
+```
 
-### To set up
+---
 
-1. Deploy to Cloudflare. The deploy flow will provision Durable Objects and Workers AI; no R2 subscription or bucket is required. You'll be prompted for **DOMAINS**, which is the domain (yourdomain.com) you want to receive emails for (email@yourdomain.com).
+## 3. Access Control Hierarchy & Role Matrix
 
-     [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/agentic-inbox)
+Adhi Mail enforces a strict **Workspace > Mailbox > Alias** hierarchy where permissions inherit downward and an explicit deny overrides an inherited allow.
 
-2. **Configure Cloudflare Access** -- Enable [one-click Cloudflare Access](https://developers.cloudflare.com/changelog/post/2025-10-03-one-click-access-for-workers/) on your Worker under Settings > Domains & Routes. The modal will show your `POLICY_AUD` and `TEAM_DOMAIN` values. `TEAM_DOMAIN` can be either your Access team URL or the full `.../cdn-cgi/access/certs` URL. **You must set these as secrets for your Worker.**
-3. **Set up Email Routing** -- In the Cloudflare dashboard, go to your domain > Email Routing and create a catch-all rule that forwards to this Worker
-4. **Enable Email Service** -- The worker needs the `send_email` binding to send outbound emails. See [Email Service docs](https://developers.cloudflare.com/email-routing/email-workers/send-email-workers/)
-5. **Create a mailbox** -- Visit your deployed app and create a mailbox for any address on your domain (e.g. `hello@example.com`)
+The permanent, immutable Owner is **`itz.adhi206`** (`itz.adhi206@gmail.com`), seeded directly in D1 migrations. The permanent owner cannot be demoted, suspended, or deleted. All other access is denied by default and granted only through expiring invitation tokens.
 
-### Troubleshooting Access
+| Role | Permissions | Restrictions |
+|---|---|---|
+| **Owner** (`itz.adhi206` only) | Everything: billing, workspace settings, manage Admins, rotate secrets, view audit logs, delete workspace. | Cannot be demoted, suspended, or deleted. |
+| **Admin** | Invite/suspend/revoke Members, Viewers, API-only; manage mailboxes, aliases, rules, webhooks, API keys; view audit log. | Cannot touch the Owner, create/modify other Admins, change workspace settings, or delete workspace. |
+| **Member** | Read/send mail in assigned mailboxes; manage personal rules, labels, aliases, personal API keys; snooze/reminders. | Cannot invite or manage users, manage webhooks, view audit log, or access unassigned mailboxes. |
+| **Viewer** | Read-only access to assigned mailboxes/threads, full-text search. | Cannot send, delete, edit rules, create keys, or access unassigned mailboxes. |
+| **API-only** | Executes strictly within granted scopes (e.g. `mailboxes:read`, `mailboxes:send`). | No UI login capability; cannot manage users or keys. |
 
-1. If you see `Invalid or expired Access token`, that usually means `POLICY_AUD` or `TEAM_DOMAIN` secrets are incorrect.
-   * Resolution: [turn Access off and back on for the Worker to get the Access modal again](https://developers.cloudflare.com/changelog/post/2025-10-03-one-click-access-for-workers/), then reset your Worker secrets to the latest `POLICY_AUD` and `TEAM_DOMAIN` values shown there.
-2. If you see `Cloudflare Access must be configured in production`, this application is intentionally enforcing Cloudflare Access so your inbox is not exposed to anyone on the internet.
-   * Resolution: enable Access using [one-click Cloudflare Access for Workers](https://developers.cloudflare.com/changelog/post/2025-10-03-one-click-access-for-workers/), then set the `POLICY_AUD` and `TEAM_DOMAIN` Worker secrets from the modal values.
+---
 
-## Features
+## 4. Developer Productivity Features
 
-- **Full email client** — Send and receive emails via Cloudflare Email Routing with a rich text composer, reply/forward threading, folder organization, search, and attachments
-- **Per-mailbox isolation** — Each mailbox runs in its own Durable Object with SQLite and built-in attachment storage
-- **Built-in AI agent** — Side panel with 9 email tools for reading, searching, drafting, and sending
-- **Auto-draft on new email** — Agent automatically reads inbound emails and generates draft replies, always requiring explicit confirmation before sending
-- **Configurable and persistent** — Custom system prompts per mailbox, persistent chat history, streaming markdown responses, and tool call visibility
+- **Dev-Notification Parser:** Automatically extracts PR numbers, issue IDs, repository links, build statuses, Sentry stack traces, and one-click copy OTP verification codes and magic links from GitHub, GitLab, Sentry, Vercel, Cloudflare, PagerDuty, and JIRA.
+- **Rules Engine:** Declarative pattern matching on `sender`, `recipient`, `subject`, `headers`, and `body` with actions: `label`, `archive`, `forward`, `webhook`, `auto-reply`.
+- **Project Aliases:** Create isolated `project-x@yourdomain.com` addresses with optional auto-expiration and alias-level rules.
+- **HMAC-Signed Webhooks:** Dispatches event payloads (`message.received`, etc.) signed with HMAC-SHA256 headers (`X-Adhi-Signature`), buffered through Cloudflare Queues with exponential retry backoff.
+- **Keyboard-First Interface:** Full `Cmd+K` command palette, `j`/`k` email navigation, dark theme, and high-performance looping background video with `prefers-reduced-motion` poster fallback.
+- **FTS5 Full-Text Search:** Instant keyword search across message subjects, senders, recipients, and bodies powered by SQLite FTS5.
 
-## Programmatic API
+---
 
-The mailbox API supports both the web session and an optional server-to-server API key. Set a secret named `ADHI_API_KEY` with Wrangler, then send it as `Authorization: Bearer <key>` or `X-Adhi-API-Key: <key>`. Never expose this key in browser code.
+## 5. CLI Tool (`adhimail`)
+
+Adhi Mail includes a TypeScript CLI under `/cli`:
 
 ```bash
-# Create a random temporary mailbox
-curl -X POST https://mail.itzadhi.in/api/v1/mailboxes/temp \
-  -H "Authorization: Bearer $ADHI_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Temporary inbox"}'
+# Authentication
+adhimail login [email]
+adhimail logout
+adhimail whoami
 
-# List mailboxes
-curl https://mail.itzadhi.in/api/v1/mailboxes \
-  -H "Authorization: Bearer $ADHI_API_KEY"
+# Resources
+adhimail mailboxes list
+adhimail mailboxes create <email> <name>
+adhimail messages list <mailboxId>
+adhimail send <mailboxId> <to> <subject> <body>
+adhimail aliases create <mailboxId> <prefix> [name]
+adhimail rules list <mailboxId>
+adhimail webhooks create <name> <url> [events...]
+adhimail users invite <email> <role>
+adhimail keys create <name> [scopes...]
+adhimail audit
 
-# Delete a mailbox and its metadata
-curl -X DELETE https://mail.itzadhi.in/api/v1/mailboxes/temp-user@itzadhi.in \
-  -H "Authorization: Bearer $ADHI_API_KEY"
+# Live Stream & Search
+adhimail search <mailboxId> <query>
+adhimail tail <mailboxId>
+
+# API Testing Suite
+adhimail test run tests/fixtures/sample-suite.json
+adhimail test generate adhimail-tests.json
+adhimail test permissions
 ```
 
-Mailbox deletion is permanent. The API key has access to every mailbox, so keep it in a backend secret manager.
+---
 
-Signed-in users can create a scoped personal key from Mailbox Settings → Per-user API access:
+## 6. API Reference (OpenAPI 3.1)
 
-```http
-POST /api/auth/api-keys
-GET  /api/auth/api-keys
-DELETE /api/auth/api-keys/:id
-```
+Interactive documentation and the complete OpenAPI 3.1 schema are served directly from the Worker:
 
-Personal keys are displayed once, stored hashed, and can be revoked from Settings. The warning confirmation shown before creation is intentional because the key can perform mailbox operations.
+- **Swagger/Scalar UI:** `https://mail.itzadhi.in/api/docs`
+- **Raw OpenAPI JSON:** `https://mail.itzadhi.in/api/docs/openapi.json`
 
-## Stack
+---
 
-- **Frontend:** React 19, React Router v7, Tailwind CSS, Zustand, TipTap, `@cloudflare/kumo`
-- **Backend:** Hono, Cloudflare Workers, Durable Objects (SQLite), Email Routing
-- **AI Agent:** Cloudflare Agents SDK (`AIChatAgent`), AI SDK v6, Workers AI (`@cf/moonshotai/kimi-k2.5`), `react-markdown` + `remark-gfm`
-- **Auth:** Cloudflare Access JWT validation (required outside local development)
+## 7. Media & Background Video
 
-## Getting Started
+Web-optimized video assets are served via Workers Assets at `/media/*` with long immutable cache headers:
 
-```bash
-npm install
-npm run dev
-```
+- `public/media/bg-1080p.mp4` (H.264, muted, < 8 MB)
+- `public/media/bg-1080p.webm` (VP9, muted, < 8 MB)
+- `public/media/bg-720p.mp4` (H.264, muted, < 8 MB)
+- `public/media/bg-720p.webm` (VP9, muted, < 8 MB)
+- `public/media/bg-poster.webp` (Poster frame with `prefers-reduced-motion` fallback)
 
-### Configuration
+---
 
-1. Set your domain in `wrangler.jsonc`
-2. No R2 bucket is needed. Mailbox metadata and attachments are stored in Durable Objects.
+## 8. Deployment
 
-### Deploy
-
-```bash
-npm run deploy
-```
-
-## Prerequisites
-
-- Cloudflare account with a domain
-- [Email Routing](https://developers.cloudflare.com/email-routing/) enabled for receiving
-- [Email Service](https://developers.cloudflare.com/email-service/) enabled for sending
-- [Workers AI](https://developers.cloudflare.com/workers-ai/) enabled (for the agent)
-- [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) configured for deployed/shared environments (required in production)
-
-Any user who passes the shared Cloudflare Access policy can access all mailboxes in this app by design. This includes the MCP server at `/mcp` -- external AI tools (Claude Code, Cursor, etc.) connected via MCP can operate on any mailbox by passing a `mailboxId` parameter. There is no per-mailbox authorization; the Cloudflare Access policy is the single trust boundary.
-
-## Architecture
-
-```
-┌──────────────┐     ┌──────────────────┐     ┌─────────────────┐
-│   Browser    │────>│  Hono Worker     │────>│  MailboxDO      │
-│  React SPA   │     │  (API + SSR)     │     │  (SQLite + DO storage) │
-│  Agent Panel │     │                  │     └─────────────────┘
-└──────┬───────┘     │  /agents/* ──────┼────>┌─────────────────┐
-       │             │                  │     │  EmailAgent DO  │
-       │ WebSocket   │                  │     │  (AIChatAgent)  │
-       └─────────────┤                  │     │  9 email tools  │
-                     │                  │────>│  Workers AI     │
-                     └──────────────────┘     └─────────────────┘
-```
-
-## License
-
-Apache 2.0 -- see [LICENSE](LICENSE).
+See [`docs/DEPLOY.md`](docs/DEPLOY.md) for full deployment instructions, Cloudflare dashboard steps, and required secrets.

@@ -24,6 +24,8 @@ import {
 } from "~/queries/mailboxes";
 import { queryKeys } from "~/queries/keys";
 import MailboxAvatar from "~/components/MailboxAvatar";
+import { BackgroundVideo } from "~/components/BackgroundVideo";
+import { CommandPalette } from "~/components/CommandPalette";
 
 export function meta() {
 	return [{ title: "Adhi Mail" }];
@@ -182,8 +184,10 @@ export default function HomeRoute() {
 	};
 
 	return (
-		<div className="adhi-wash min-h-screen">
-			<div className="mx-auto max-w-2xl px-4 py-8 md:px-6 md:py-16">
+		<div className="relative adhi-wash min-h-screen text-zinc-100 overflow-hidden">
+			<BackgroundVideo variant="app" />
+			<CommandPalette />
+			<div className="relative z-10 mx-auto max-w-2xl px-4 py-8 md:px-6 md:py-16">
 				<div className="mb-8">
 					<div className="flex items-center justify-between">
 						<div className="flex items-center gap-3">

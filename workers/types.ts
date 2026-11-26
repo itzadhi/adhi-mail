@@ -1,10 +1,14 @@
-// Copyright (c) 2026 Cloudflare, Inc.
-// Licensed under the Apache 2.0 license found in the LICENSE file or at:
-//     https://opensource.org/licenses/Apache-2.0
+// Worker Environment bindings and types for Adhi Mail
+import type { Fetcher } from "@cloudflare/workers-types";
 
 export interface Env extends Cloudflare.Env {
-	POLICY_AUD: string;
-	TEAM_DOMAIN: string;
-	ADHI_AUTH_SECRET: string;
-	ADHI_API_KEY: string;
+  // Secrets configured via wrangler secret put / .dev.vars
+  POLICY_AUD: string;
+  TEAM_DOMAIN: string;
+  ADHI_AUTH_SECRET: string;
+  ADHI_API_KEY: string;
+  WEBHOOK_SIGNING_SECRET?: string;
+
+  // Assets (Workers Assets)
+  ASSETS?: Fetcher;
 }
