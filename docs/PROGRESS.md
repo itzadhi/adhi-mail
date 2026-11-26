@@ -39,9 +39,16 @@
   - Environment variable template (`.env.example`).
   - Comprehensive README (`README.md`).
 
+## Status: Deployed to Production
+- **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.
+- **KV Namespace:** `KV` (`4b2be9adf030486ca89ffdf429ee1379`).
+- **Queues:** `adhi-mail-inbound` and `adhi-mail-webhooks`.
+- **Worker:** `agentic-inbox` deployed to `mail.itzadhi.in`.
+- **Secrets Configured:** `ADHI_AUTH_SECRET`, `ADHI_API_KEY`, `WEBHOOK_SIGNING_SECRET`, `TEAM_DOMAIN`, `POLICY_AUD`.
+- **Assets:** Full UI and video media assets deployed via Workers Assets.
+
 ## Next
-- Git push to `origin main`.
-- Manual setup of Cloudflare secrets and email routing domain via dashboard/CLI.
+- Configure Cloudflare Email Routing catch-all to route to the deployed Worker.
 
 ## Known Issues / Blockers
 - None. All 25 unit/integration tests and 45 permission matrix checks pass cleanly.
