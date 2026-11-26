@@ -18,4 +18,5 @@ skills-lock.json
 .DS_Store
 worker-configuration.d.ts
 assets/source/
+.playwright-cli/
 

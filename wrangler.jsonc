@@ -34,21 +34,21 @@
 		{
 			"binding": "DB",
 			"database_name": "adhi-mail-db",
-			"database_id": "c758bb85-0000-0000-0000-000000000000",
+			"database_id": "0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719",
 			"migrations_dir": "migrations"
 		}
 	],
 	"kv_namespaces": [
 		{
 			"binding": "KV",
-			"id": "adhi_mail_kv_store"
+			"id": "4b2be9adf030486ca89ffdf429ee1379"
 		}
 	],
 	"queues": {
 		"producers": [
 			{
 				"binding": "EMAIL_QUEUE",
-				"queue": "adhi-mail-emails"
+				"queue": "adhi-mail-inbound"
 			},
 			{
 				"binding": "WEBHOOK_QUEUE",
@@ -57,7 +57,7 @@
 		],
 		"consumers": [
 			{
-				"queue": "adhi-mail-emails",
+				"queue": "adhi-mail-inbound",
 				"max_batch_size": 10,
 				"max_batch_timeout": 5
 			},
