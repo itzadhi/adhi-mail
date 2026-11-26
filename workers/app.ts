@@ -3,7 +3,6 @@ import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import { createRequestHandler } from "react-router";
 import { api as restApi } from "./api/index";
-import { app as legacyApi } from "./index";
 import { EmailMCP } from "./mcp";
 import type { Env } from "./types";
 import { processInboundEmail } from "./inbound/pipeline";
@@ -48,10 +47,7 @@ app.get("/adhi-logo.svg", () => new Response(ADHI_BIMI_SVG, {
 // 3. Mount Primary REST API & OpenAPI Docs (/api/v1, /api/docs)
 app.route("/api", restApi);
 
-// 4. Mount Legacy Fallback routes
-app.route("/", legacyApi);
-
-// 5. MCP server endpoint for external AI coding tools
+// 4. MCP server endpoint for external AI coding tools
 const mcpHandler = EmailMCP.serve("/mcp", { binding: "EMAIL_MCP" });
 app.all("/mcp", async (c) => mcpHandler.fetch(c.req.raw, c.env, c.executionCtx as ExecutionContext));
 app.all("/mcp/*", async (c) => mcpHandler.fetch(c.req.raw, c.env, c.executionCtx as ExecutionContext));

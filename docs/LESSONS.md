@@ -24,3 +24,18 @@
 - **Bug / Failure:** Running `node --test tests/*.test.ts` failed when importing local `.ts` files that internally import other `.ts` files without explicit extensions (e.g., `import { ... } from "./roles"` inside `policy.ts`).
 - **Root Cause:** Node's built-in type-stripper delegates relative module resolution to the standard ESM loader, which expects exact filenames unless an ESM resolver hook is active.
 - **Preventive Rule:** Use `--import jiti/register` with `node --test` to enable transparent TypeScript extensionless ESM path resolution across deep nested project imports without polluting source code with non-standard `.ts` specifiers.
+
+### 6. Legacy DO Directory Interception vs REST Router
+- **Bug / Failure:** Frontend requests to `/api/v1/mailboxes/:id/*` returned 404 even though valid mailboxes existed in D1.
+- **Root Cause:** `workers/app.ts` mounted `legacyApi` at `/` with middleware that checked the old Durable Object directory for `mailboxId` and rejected non-DO mailboxes.
+- **Preventive Rule:** Never mount legacy catch-all routers over top-level API paths; keep the versioned REST API (`/api/v1`) isolated and pure.
+
+### 7. Cloudflare D1 `.first()` TypeScript Typings
+- **Bug / Failure:** Calling `.first<any>()` failed TypeScript compilation with TS2347 ("Untyped function calls may not accept type arguments").
+- **Root Cause:** In `@cloudflare/workers-types`, `first()` is typed as an unparameterized method returning `Promise<Record<string, unknown> | null>`.
+- **Preventive Rule:** Always cast the result with `(await stmt.first()) as T` rather than passing type parameters to `.first()`.
+
+### 8. API Serialization & SPA Contract Alignment
+- **Bug / Failure:** Frontend UI components failed to display folders, emails, and unread counts due to payload wrapper and casing discrepancies.
+- **Root Cause:** REST API returned `{ messages: [] }` and `{ results: [] }` with snake_case keys, whereas SPA React Query hooks expected `Folder[]` with `unreadCount` and `{ emails: [] }` with camelCase fields.
+- **Preventive Rule:** Dual-case serialize REST payloads (providing both snake_case and camelCase) and design frontend service adapters to handle both bare arrays and object-wrapped payloads gracefully.

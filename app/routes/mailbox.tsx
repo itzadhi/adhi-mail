@@ -16,7 +16,14 @@ import { useUIStore } from "~/hooks/useUIStore";
 export default function MailboxRoute() {
 	const { mailboxId } = useParams<{ mailboxId: string }>();
 	// Prefetch mailbox data for child components
-	const { data: mailbox } = useMailbox(mailboxId);
+	const { data: mailbox, error: mailboxError } = useMailbox(mailboxId);
+
+	useEffect(() => {
+		if (mailboxError && (mailboxError as any).status === 401) {
+			window.location.assign("/login");
+		}
+	}, [mailboxError]);
+
 	useEffect(() => {
 		document.documentElement.dataset.adhiTheme = mailbox?.settings?.theme || "adhi";
 		return () => { delete document.documentElement.dataset.adhiTheme; };

@@ -79,8 +79,28 @@ export async function authMiddleware(c: Context<ApiContext>, next: Next) {
   const authHeader = c.req.header("Authorization") || c.req.header("X-Adhi-API-Key");
   const bearerToken = extractBearer(authHeader);
   const sessionCookie = parseCookie(c.req.header("Cookie"), AUTH_COOKIE);
+  const cfAccessEmail = c.req.header("cf-access-authenticated-user-email");
 
   let userContext: UserContext | null = null;
+
+  // 0. Check Cloudflare Access (Zero Trust)
+  if (cfAccessEmail) {
+    const email = cfAccessEmail.toLowerCase().trim();
+    let userRow = await db.getUserByEmail(email);
+    if (!userRow && email === PERMANENT_OWNER_EMAIL) {
+      userRow = await db.getUserById("usr_owner_itzadhi206");
+    }
+    if (userRow && userRow.status === "active") {
+      userContext = {
+        id: userRow.id,
+        email: userRow.email,
+        username: userRow.username,
+        role: userRow.role,
+        status: userRow.status,
+        isPermanentOwner: isPermanentOwner(userRow),
+      };
+    }
+  }
 
   // 1. Check Superuser ADHI_API_KEY
   if (bearerToken && c.env.ADHI_API_KEY && constantTimeEqual(bearerToken, c.env.ADHI_API_KEY)) {

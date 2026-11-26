@@ -38,6 +38,14 @@
   - Deployment and operations guide (`docs/DEPLOY.md`).
   - Environment variable template (`.env.example`).
   - Comprehensive README (`README.md`).
+- **Batch 9: Frontend & REST API Integration Hardening**
+  - Removed legacy DO router intercepting `/api/v1/mailboxes/*` in `workers/app.ts`.
+  - Added folder endpoints (`GET /:mailboxId/folders`) returning accurate folder lists and unread message counts.
+  - Aligned data shapes across messages, threads, and search routes with dual-casing (`camelCase` and `snake_case`) and flexible wrappers.
+  - Added Cloudflare Access Zero Trust auto-auth integration via `cf-access-authenticated-user-email`.
+  - Added automatic 401 redirect to `/login` in UI routes.
+  - Added dedicated `/api/v1/health` and `/api/v1/config` endpoints.
+  - Live deployed to `mail.itzadhi.in` (Worker version `3c3b7e09-0893-4262-9084-e5e68bb8ac9c`).
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.

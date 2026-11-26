@@ -33,9 +33,15 @@ export function meta() {
 
 export default function HomeRoute() {
 	const toastManager = useKumoToastManager();
-	const { data: mailboxes = [], refetch: refetchMailboxes, isFetched: mailboxesFetched } = useMailboxes();
+	const { data: mailboxes = [], refetch: refetchMailboxes, isFetched: mailboxesFetched, error: mailboxesError } = useMailboxes();
 	const createMailbox = useCreateMailbox();
 	const deleteMailbox = useDeleteMailbox();
+
+	useEffect(() => {
+		if (mailboxesError && (mailboxesError as any).status === 401) {
+			window.location.assign("/login");
+		}
+	}, [mailboxesError]);
 
 	const { data: configData } = useQuery({
 		queryKey: queryKeys.config,
@@ -64,7 +70,7 @@ export default function HomeRoute() {
 	const [isApiBusy, setIsApiBusy] = useState(false);
 
 	const loadApiKeys = async () => {
-		const response = await fetch("/api/auth/api-keys");
+		const response = await fetch("/api/v1/api-keys");
 		if (response.ok) {
 			const data = await response.json() as { keys?: { id: string; createdAt: string }[] };
 			setApiKeys(data.keys || []);
@@ -76,7 +82,11 @@ export default function HomeRoute() {
 	const generateApiKey = async () => {
 		setIsApiBusy(true);
 		try {
-			const response = await fetch("/api/auth/api-keys", { method: "POST" });
+			const response = await fetch("/api/v1/api-keys", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ name: "Personal CLI Key", scopes: ["*"] }),
+			});
 			const data = await response.json() as { key?: string; error?: string };
 			if (!response.ok || !data.key) throw new Error(data.error || "Could not generate API key");
 			setNewApiKey(data.key);
@@ -89,7 +99,7 @@ export default function HomeRoute() {
 		if (!window.confirm("Revoke this personal API key? Any program using it will stop immediately.")) return;
 		setIsApiBusy(true);
 		try {
-			const response = await fetch(`/api/auth/api-keys/${id}`, { method: "DELETE" });
+			const response = await fetch(`/api/v1/api-keys/${id}`, { method: "DELETE" });
 			if (!response.ok) throw new Error("Could not revoke API key");
 			setApiKeys((keys) => keys.filter((key) => key.id !== id));
 		} catch (error) { toastManager.add({ title: error instanceof Error ? error.message : "Could not revoke API key", variant: "error" }); }

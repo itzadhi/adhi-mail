@@ -102,6 +102,68 @@ mailboxesRouter.post("/", requirePermission("mailboxes:create"), async (c) => {
   }, 201);
 });
 
+// --- Mailbox Folders API Routes ---
+
+mailboxesRouter.get("/:mailboxId/folders", requirePermission("mailboxes:read", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
+  const db = c.get("db");
+  const mailboxId = c.req.param("mailboxId")!;
+  const folders = await db.getFolders(mailboxId);
+
+  const res = await Promise.all(
+    folders.map(async (f) => {
+      const countRes = (await c.env.DB.prepare(
+        "SELECT COUNT(*) as unreadCount FROM messages WHERE mailbox_id = ?1 AND folder_id = ?2 AND read = 0"
+      )
+        .bind(mailboxId, f.id)
+        .first()) as any;
+
+      return {
+        id: f.id,
+        name: f.name,
+        slug: f.slug,
+        is_system: Boolean(f.is_system),
+        unreadCount: countRes?.unreadCount ?? 0,
+      };
+    })
+  );
+
+  return c.json(res);
+});
+
+mailboxesRouter.post("/:mailboxId/folders", requirePermission("mailboxes:manage", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
+  const db = c.get("db");
+  const mailboxId = c.req.param("mailboxId")!;
+  const body = (await c.req.json()) as { name: string };
+  const name = body.name.trim();
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const folderId = `fld_${slug}_${crypto.randomUUID().slice(0, 8)}`;
+
+  await db.createFolder({
+    id: folderId,
+    mailbox_id: mailboxId,
+    name,
+    slug,
+    is_system: 0,
+    created_at: new Date().toISOString(),
+  });
+
+  return c.json({ id: folderId, name, slug, unreadCount: 0 });
+});
+
+mailboxesRouter.put("/:mailboxId/folders/:folderId", requirePermission("mailboxes:manage", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
+  const folderId = c.req.param("folderId")!;
+  const body = (await c.req.json()) as { name: string };
+  const name = body.name.trim();
+  await c.env.DB.prepare("UPDATE folders SET name = ?1 WHERE id = ?2").bind(name, folderId).run();
+  return c.json({ id: folderId, name });
+});
+
+mailboxesRouter.delete("/:mailboxId/folders/:folderId", requirePermission("mailboxes:delete_item", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
+  const folderId = c.req.param("folderId")!;
+  await c.env.DB.prepare("DELETE FROM folders WHERE id = ?1 AND is_system = 0").bind(folderId).run();
+  return c.json({ ok: true });
+});
+
 mailboxesRouter.get("/:id", requirePermission("mailboxes:read", (c) => ({ type: "mailbox", mailboxId: c.req.param("id")! })), async (c) => {
   const db = c.get("db");
   const mailbox = await db.getMailboxById(c.req.param("id")!);

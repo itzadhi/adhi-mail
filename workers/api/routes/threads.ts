@@ -45,6 +45,28 @@ threadsRouter.get("/:mailboxId/threads/:threadId", requirePermission("mailboxes:
     .bind(thread.id)
     .all<any>();
 
+  const mappedMessages = (res.results || []).map((m: any) => ({
+    id: m.id,
+    mailbox_id: m.mailbox_id,
+    mailboxId: m.mailbox_id,
+    thread_id: m.thread_id,
+    threadId: m.thread_id,
+    folder_id: m.folder_id,
+    folderId: m.folder_id,
+    sender: m.sender,
+    senderName: m.sender_name,
+    recipient: m.recipient,
+    subject: m.subject,
+    snippet: m.snippet,
+    body: m.body_html || m.body_text || "",
+    bodyText: m.body_text,
+    bodyHtml: m.body_html,
+    date: m.date,
+    read: Boolean(m.read),
+    starred: Boolean(m.starred),
+    archived: Boolean(m.archived),
+  }));
+
   return c.json({
     thread: {
       id: thread.id,
@@ -57,18 +79,8 @@ threadsRouter.get("/:mailboxId/threads/:threadId", requirePermission("mailboxes:
       isArchived: Boolean(thread.is_archived),
       labels: JSON.parse(thread.labels_json || "[]"),
     },
-    messages: (res.results || []).map((m) => ({
-      id: m.id,
-      sender: m.sender,
-      senderName: m.sender_name,
-      recipient: m.recipient,
-      subject: m.subject,
-      snippet: m.snippet,
-      bodyText: m.body_text,
-      bodyHtml: m.body_html,
-      date: m.date,
-      read: Boolean(m.read),
-    })),
+    messages: mappedMessages,
+    emails: mappedMessages,
   });
 });
 

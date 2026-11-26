@@ -47,8 +47,27 @@ api.use("*", rateLimitMiddleware);
 // 3. OpenAPI Documentation
 api.route("/docs", openapiRouter);
 
+// 3.5. System Config & Health Routes (/api/v1/config, /api/v1/health)
+api.get("/v1/health", (c) => c.json({ status: "ok", version: "1.0.0" }));
+api.get("/health", (c) => c.json({ status: "ok", version: "1.0.0" }));
+
+const handleConfig = (c: any) => {
+  const domainsRaw = c.env.DOMAINS || "itzadhi.in";
+  const domains = domainsRaw.split(",").map((d: string) => d.trim()).filter(Boolean);
+  const emailAddresses = c.env.EMAIL_ADDRESSES ?? [];
+  return c.json({ domains, emailAddresses });
+};
+api.get("/v1/config", handleConfig);
+api.get("/config", handleConfig);
+
 // 4. Public Auth Routes (OTP request & verify)
 api.route("/v1/auth", authRouter);
+api.route("/auth", authRouter);
+
+// 4.5. Legacy auth aliases for SPA client
+api.use("/auth/api-keys/*", authMiddleware);
+api.use("/auth/api-keys", authMiddleware);
+api.route("/auth/api-keys", keysRouter);
 
 // 5. Authenticated Protected Sub-routers
 api.use("/v1/users/*", authMiddleware);

@@ -100,35 +100,52 @@ const api = {
 		get<{ domains: string[]; emailAddresses: string[] }>("/api/v1/config"),
 
 	// Mailboxes
-	listMailboxes: () => get<Mailbox[]>("/api/v1/mailboxes"),
+	listMailboxes: async () => {
+		const res = await get<any>("/api/v1/mailboxes");
+		return Array.isArray(res) ? res : (res?.mailboxes ?? []);
+	},
 	createMailbox: (email: string, name: string, settings?: unknown) =>
 		post<Mailbox>("/api/v1/mailboxes", { email, name, settings }),
-	getMailbox: (mailboxId: string) =>
-		get<Mailbox>(`/api/v1/mailboxes/${mailboxId}`),
+	getMailbox: async (mailboxId: string) => {
+		const res = await get<any>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}`);
+		return (res?.mailbox ?? res) as Mailbox;
+	},
 	updateMailbox: (mailboxId: string, settings: unknown) =>
-		put<Mailbox>(`/api/v1/mailboxes/${mailboxId}`, { settings }),
+		put<Mailbox>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}`, { settings }),
 	deleteMailbox: (mailboxId: string) =>
-		del<void>(`/api/v1/mailboxes/${mailboxId}`),
+		del<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}`),
 
 	// Emails
-	listEmails: (mailboxId: string, params: Record<string, string>, opts?: { signal?: AbortSignal }) =>
-		get<EmailListResponse | Email[]>(`/api/v1/mailboxes/${mailboxId}/emails`, { params, signal: opts?.signal }),
+	listEmails: async (mailboxId: string, params: Record<string, string>, opts?: { signal?: AbortSignal }) => {
+		const res = await get<any>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails`, { params, signal: opts?.signal });
+		if (res && typeof res === "object" && "emails" in res) return res;
+		if (res && typeof res === "object" && "messages" in res) return { emails: res.messages, totalCount: res.totalCount ?? res.messages.length };
+		const arr = Array.isArray(res) ? res : [];
+		return { emails: arr, totalCount: arr.length };
+	},
 	sendEmail: (mailboxId: string, email: unknown) =>
-		post<void>(`/api/v1/mailboxes/${mailboxId}/emails`, email),
-	getEmail: (mailboxId: string, id: string, opts?: { signal?: AbortSignal }) =>
-		get<Email>(`/api/v1/mailboxes/${mailboxId}/emails/${id}`, { signal: opts?.signal }),
+		post<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails`, email),
+	getEmail: async (mailboxId: string, id: string, opts?: { signal?: AbortSignal }) => {
+		const res = await get<any>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails/${id}`, { signal: opts?.signal });
+		return (res?.message ?? res) as Email;
+	},
 	updateEmail: (mailboxId: string, id: string, data: unknown) =>
-		put<Email>(`/api/v1/mailboxes/${mailboxId}/emails/${id}`, data),
+		put<Email>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails/${id}`, data),
 	deleteEmail: (mailboxId: string, id: string) =>
-		del<void>(`/api/v1/mailboxes/${mailboxId}/emails/${id}`),
+		del<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails/${id}`),
 	moveEmail: (mailboxId: string, id: string, folderId: string) =>
-		post<void>(`/api/v1/mailboxes/${mailboxId}/emails/${id}/move`, { folderId }),
-	getThread: (mailboxId: string, threadId: string, opts?: { signal?: AbortSignal }) =>
-		get<Email[]>(`/api/v1/mailboxes/${mailboxId}/threads/${threadId}`, { signal: opts?.signal }),
+		post<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails/${id}/move`, { folderId }),
+	getThread: async (mailboxId: string, threadId: string, opts?: { signal?: AbortSignal }) => {
+		const res = await get<any>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/threads/${threadId}`, { signal: opts?.signal });
+		if (Array.isArray(res)) return res as Email[];
+		if (res && Array.isArray(res.messages)) return res.messages as Email[];
+		if (res && Array.isArray(res.emails)) return res.emails as Email[];
+		return [] as Email[];
+	},
 	markThreadRead: (mailboxId: string, threadId: string) =>
-		post<void>(`/api/v1/mailboxes/${mailboxId}/threads/${threadId}/read`),
+		post<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/threads/${threadId}/read`),
 	getAttachment: (mailboxId: string, emailId: string, attachmentId: string) =>
-		get<Blob>(`/api/v1/mailboxes/${mailboxId}/emails/${emailId}/attachments/${attachmentId}`, { responseType: "blob" }),
+		get<Blob>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails/${emailId}/attachments/${attachmentId}`, { responseType: "blob" }),
 	saveDraft: (
 		mailboxId: string,
 		draft: {
@@ -141,25 +158,32 @@ const api = {
 			thread_id?: string;
 			draft_id?: string;
 		},
-	) => post<{ draft_id: string }>(`/api/v1/mailboxes/${mailboxId}/drafts`, draft),
+	) => post<{ draft_id: string }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/drafts`, draft),
 	replyToEmail: (mailboxId: string, emailId: string, email: unknown) =>
-		post<void>(`/api/v1/mailboxes/${mailboxId}/emails/${emailId}/reply`, email),
+		post<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails/${emailId}/reply`, email),
 	forwardEmail: (mailboxId: string, emailId: string, email: unknown) =>
-		post<void>(`/api/v1/mailboxes/${mailboxId}/emails/${emailId}/forward`, email),
+		post<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/emails/${emailId}/forward`, email),
 
 	// Folders
-	listFolders: (mailboxId: string) =>
-		get<Folder[]>(`/api/v1/mailboxes/${mailboxId}/folders`),
+	listFolders: async (mailboxId: string) => {
+		const res = await get<any>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/folders`);
+		return (Array.isArray(res) ? res : (res?.folders ?? [])) as Folder[];
+	},
 	createFolder: (mailboxId: string, name: string) =>
-		post<Folder>(`/api/v1/mailboxes/${mailboxId}/folders`, { name }),
+		post<Folder>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/folders`, { name }),
 	updateFolder: (mailboxId: string, id: string, name: string) =>
-		put<Folder>(`/api/v1/mailboxes/${mailboxId}/folders/${id}`, { name }),
+		put<Folder>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/folders/${id}`, { name }),
 	deleteFolder: (mailboxId: string, id: string) =>
-		del<void>(`/api/v1/mailboxes/${mailboxId}/folders/${id}`),
+		del<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/folders/${id}`),
 
 	// Search
-	searchEmails: (mailboxId: string, params: Record<string, string>) =>
-		get<EmailListResponse | Email[]>(`/api/v1/mailboxes/${mailboxId}/search`, { params }),
+	searchEmails: async (mailboxId: string, params: Record<string, string>) => {
+		const res = await get<any>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/search`, { params });
+		if (res && res.emails) return res;
+		if (res && res.results) return { emails: res.results, totalCount: res.total ?? res.results.length };
+		const arr = Array.isArray(res) ? res : [];
+		return { emails: arr, totalCount: arr.length };
+	},
 };
 
 export default api;

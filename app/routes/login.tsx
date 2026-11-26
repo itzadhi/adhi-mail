@@ -27,7 +27,12 @@ export default function LoginRoute() {
 			const data = (await response.json().catch(() => ({}))) as { error?: string; debugCode?: string };
 			if (!response.ok) throw new Error(data.error || "Could not send verification code");
 			setStep("code");
-			toast.add({ title: "Verification code sent" });
+			if (data.debugCode) {
+				setCode(data.debugCode);
+				toast.add({ title: `Code generated: ${data.debugCode}` });
+			} else {
+				toast.add({ title: "Verification code sent" });
+			}
 		} catch (error) {
 			setErrorMessage(error instanceof Error ? error.message : "Could not send code");
 		} finally { setBusy(false); }
