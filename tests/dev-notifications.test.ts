@@ -13,6 +13,17 @@ describe("Developer Notification Parser", () => {
     assert.equal(res.metadata.otpCode, "482910");
   });
 
+  it("ignores random 6-digit numbers and CSS colors that are not OTPs", () => {
+    const res = parseDevNotification(
+      "Monthly Newsletter",
+      "news@example.com",
+      "Order #482910 shipped to zip 560001.",
+      '<p style="color:#123456">Order #482910 shipped to zip 560001.</p>'
+    );
+    assert.equal(res.metadata.otpCode, undefined);
+    assert.equal(res.type, null);
+  });
+
   it("extracts magic links", () => {
     const res = parseDevNotification(
       "Sign in to Cloudflare",

@@ -24,6 +24,17 @@ import { rustConfig, rustHealth, rustRouteDispatch } from "../rust/bridge";
 
 export const api = new Hono<ApiContext>();
 
+// Global JSON error handler (prevents opaque 500 Internal Server Error text)
+api.onError((err, c) => {
+  if (err && typeof err === "object" && "issues" in err) {
+    const issues = (err as { issues: { path: (string | number)[]; message: string }[] }).issues;
+    const msg = issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ");
+    return c.json({ error: msg || "Invalid request payload", code: "VALIDATION_ERROR" }, 400);
+  }
+  const message = err instanceof Error ? err.message : "Unexpected internal error";
+  return c.json({ error: message, code: "INTERNAL_ERROR" }, 500);
+});
+
 // 1. Locked-down CORS
 api.use(
   "*",

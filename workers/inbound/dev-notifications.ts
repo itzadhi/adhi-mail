@@ -16,6 +16,36 @@ export interface DevNotificationMetadata {
   magicLink?: string;
 }
 
+function stripTagsForOtp(html: string): string {
+  return html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function extractStrictOtp(subject: string, bodyText: string, bodyHtml = ""): string | undefined {
+  const cleanBody = bodyText && bodyText.trim().length > 0 ? bodyText : stripTagsForOtp(bodyHtml);
+  const text = `${subject}\n${cleanBody}`;
+
+  const strictPatterns = [
+    /(?:verification|security|login|sign[- ]?in|one[- ]?time|otp|passcode|2fa|two[- ]?factor|auth|confirmation)\s*(?:code|pin|token|password|number)?\s*(?:is|:|\-)\s*([0-9]{4,8}|[0-9]{3}-[0-9]{3})\b/i,
+    /\b(?:use|enter)\s+(?:the\s+)?(?:code|pin|otp)?\s*([0-9]{4,8}|[0-9]{3}-[0-9]{3})\b[^.\n]{0,45}\b(?:verify|verification|confirm|login|sign[- ]?in|authenticate|security)\b/i,
+    /\b([0-9]{4,8})\s+is your\s+(?:[a-z]+\s+){0,2}(?:verification|security|confirmation|login|otp|one[- ]?time)\s+(?:code|pin|passcode)\b/i,
+    /\b(?:otp|passcode|verification code)\s*[:#]\s*([0-9]{4,8})\b/i,
+  ];
+
+  for (const pat of strictPatterns) {
+    const match = text.match(pat);
+    if (match && match[1]) {
+      return match[1].replace("-", "");
+    }
+  }
+  return undefined;
+}
+
 export function parseDevNotification(
   subject: string,
   from: string,
@@ -28,25 +58,14 @@ export function parseDevNotification(
   const subjectLower = subject.toLowerCase();
   const text = `${subject}\n${bodyText}\n${bodyHtml}`;
 
-  // 1. OTP Code Extraction
-  const otpPatterns = [
-    /(?:verification|security|login|one-time|otp|auth|access)\s*(?:code|pin|token|password)?[:\s]+(?:is[:\s]*)?([0-9]{4,8})\b/i,
-    /(?:use|enter|code|pin|token)[:\s]+([0-9]{4,8})\b.*(?:verify|verification|security|identity|login)/i,
-    /\b([0-9]{6})\s+is your\s+(?:verification|security|confirmation|login)\s+code/i,
-    /code:\s*([0-9]{6})/i,
-    /\b([0-9]{3}-[0-9]{3})\b/,
-    /\b([0-9]{6})\b/,
-  ];
-  for (const pat of otpPatterns) {
-    const match = text.match(pat);
-    if (match && match[1]) {
-      meta.otpCode = match[1].replace("-", "");
-      break;
-    }
+  // 1. Strict OTP Code Extraction (requires verification/OTP context; ignores CSS/IDs/dates)
+  const otp = extractStrictOtp(subject, bodyText, bodyHtml);
+  if (otp) {
+    meta.otpCode = otp;
   }
 
-  // 2. Magic Link Extraction
-  const magicLinkPattern = /https?:\/\/[^\s"'>]+(?:token|verify|auth|magic-link|session|login)[^\s"'>]*/i;
+  // 2. Magic Link Extraction (explicit verification/magic-link query/token links only)
+  const magicLinkPattern = /https?:\/\/[^\s"'>]+(?:magic[-_]?link|verify[-_]?email|[?&](?:token|otp|code)=)[^\s"'>]*/i;
   const magicMatch = (bodyHtml || bodyText).match(magicLinkPattern);
   if (magicMatch) {
     meta.magicLink = magicMatch[0].replace(/&amp;/g, "&");
@@ -107,7 +126,6 @@ export function parseDevNotification(
     meta.actionType = "alert";
     meta.status = "triggered";
 
-    // Extract potential stack trace block
     const stackMatch = bodyText.match(/(?:Error|Exception|Traceback)[\s\S]{10,800}(?:\n\s+at [^\n]+){1,5}/i);
     if (stackMatch) {
       meta.stackTrace = stackMatch[0].slice(0, 1000);

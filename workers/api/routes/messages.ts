@@ -5,6 +5,7 @@ import type { ApiContext } from "../middleware";
 import { requirePermission } from "../middleware";
 import { sendEmail } from "../../email-sender";
 import { sanitizeEmailHtml } from "../../lib/sanitize";
+import { extractStrictOtp } from "../../inbound/dev-notifications";
 
 export const messagesRouter = new Hono<ApiContext>();
 
@@ -75,30 +76,40 @@ const listMessagesHandler = async (c: any) => {
     .first()) as { count?: number } | null;
   const totalCount = countRow?.count ?? messages.length;
 
-  const mapped = messages.map((m: any) => ({
-    id: m.id,
-    mailbox_id: m.mailbox_id,
-    mailboxId: m.mailbox_id,
-    thread_id: m.thread_id,
-    threadId: m.thread_id,
-    folder_id: m.folder_id,
-    folderId: m.folder_id,
-    sender: m.sender,
-    senderName: m.sender_name,
-    recipient: m.recipient,
-    subject: m.subject,
-    snippet: m.snippet,
-    body: m.body_html || m.body_text || "",
-    bodyText: m.body_text,
-    bodyHtml: m.body_html,
-    read: Boolean(m.read),
-    starred: Boolean(m.starred),
-    archived: Boolean(m.archived),
-    devType: m.dev_notification_type,
-    devMetadata: JSON.parse(m.dev_metadata_json || "{}"),
-    bodyTruncated: Boolean(m.body_truncated),
-    date: m.date,
-  }));
+  const mapped = messages.map((m: any) => {
+    const rawMeta = JSON.parse(m.dev_metadata_json || "{}");
+    const verifiedOtp = rawMeta.otpCode
+      ? extractStrictOtp(m.subject || "", m.body_text || m.snippet || "", m.body_html || "")
+      : undefined;
+    const cleanMeta = { ...rawMeta };
+    if (!verifiedOtp) delete cleanMeta.otpCode;
+    const cleanDevType = m.dev_notification_type === "otp" && !verifiedOtp ? null : m.dev_notification_type;
+
+    return {
+      id: m.id,
+      mailbox_id: m.mailbox_id,
+      mailboxId: m.mailbox_id,
+      thread_id: m.thread_id,
+      threadId: m.thread_id,
+      folder_id: m.folder_id,
+      folderId: m.folder_id,
+      sender: m.sender,
+      senderName: m.sender_name,
+      recipient: m.recipient,
+      subject: m.subject,
+      snippet: m.snippet,
+      body: m.body_html || m.body_text || "",
+      bodyText: m.body_text,
+      bodyHtml: m.body_html,
+      read: Boolean(m.read),
+      starred: Boolean(m.starred),
+      archived: Boolean(m.archived),
+      devType: cleanDevType,
+      devMetadata: cleanMeta,
+      bodyTruncated: Boolean(m.body_truncated),
+      date: m.date,
+    };
+  });
 
   return c.json({
     emails: mapped,
@@ -122,6 +133,14 @@ const getMessageHandler = async (c: any) => {
 
   const attachments = await db.listAttachmentsForMessage(message.id);
 
+  const rawMeta = JSON.parse(message.dev_metadata_json || "{}");
+  const verifiedOtp = rawMeta.otpCode
+    ? extractStrictOtp(message.subject || "", message.body_text || message.snippet || "", message.body_html || "")
+    : undefined;
+  const cleanMeta = { ...rawMeta };
+  if (!verifiedOtp) delete cleanMeta.otpCode;
+  const cleanDevType = message.dev_notification_type === "otp" && !verifiedOtp ? null : message.dev_notification_type;
+
   const item = {
     id: message.id,
     mailbox_id: message.mailbox_id,
@@ -144,8 +163,8 @@ const getMessageHandler = async (c: any) => {
     read: Boolean(message.read),
     starred: Boolean(message.starred),
     archived: Boolean(message.archived),
-    devType: message.dev_notification_type,
-    devMetadata: JSON.parse(message.dev_metadata_json || "{}"),
+    devType: cleanDevType,
+    devMetadata: cleanMeta,
     rawHeaders: JSON.parse(message.raw_headers_json || "[]"),
     date: message.date,
     attachments: attachments.map((a: any) => ({

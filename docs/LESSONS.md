@@ -44,3 +44,8 @@
 - **Bug / Failure:** (a) Calling `Vec::from_raw_parts(ptr, 0, len)` on packed Rust `String` caused `RuntimeError: unreachable` in WASM when `capacity > len`. (b) Invited users hit `401` on `invite/accept` and `403` on mailboxes because `authMiddleware` guarded `/v1/users/*` and never populated `assignedMailboxes` from D1.
 - **Root Cause:** (a) Rust `format!()` allocates extra vector capacity beyond `len`. (b) Public invite routes lacked an auth exemption and `mailbox_members` query was omitted from session context hydration.
 - **Preventive Rule:** Always convert Rust WASM string buffers via `into_boxed_slice()` / `Box::from_raw` so pointer length equals exact allocation size, and always hydrate resource-level ACLs (`mailbox_members`) during auth middleware.
+
+### 10. Context-Free OTP Regexes & Workers AI Model/D1 Drift
+- **Bug / Failure:** (a) Emails containing CSS hex colors (`#123456`), dates, or order numbers displayed `OTP` badges across the inbox. (b) `/api/v1/ai/*` returned `500` on empty/oversized inputs and `EmailAgent` used retired model IDs while querying an empty legacy Durable Object instead of D1.
+- **Root Cause:** (a) Bare `/\b([0-9]{6})\b/` matched uncontextualized 6-digit numbers in raw HTML. (b) Hono lacked a global `onError` handler for `ZodError`, while `tools.ts` was never migrated off `MailboxDO`.
+- **Preventive Rule:** Always strip HTML tags and require explicit verification keywords near numeric codes (both at ingest and serialization if legacy rows exist), back agent tools directly with D1, and pair Zod schemas with a global JSON `onError` handler and tested Workers AI fallback models.

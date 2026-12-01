@@ -136,7 +136,8 @@ export async function verifyDraft(ai: Ai, body: string): Promise<string> {
 
 	try {
 		const response = (await ai.run(
-			"@cf/meta/llama-4-scout-17b-16e-instruct",
+			// @ts-expect-error — model string not in generated union
+			"@cf/meta/llama-3.1-8b-instruct-fast",
 			{
 				messages: [
 					{ role: "system", content: VERIFIER_PROMPT },
@@ -183,8 +184,8 @@ export async function verifyDraft(ai: Ai, body: string): Promise<string> {
 			? `${cleanedTrimmed}\n\n${quotedBlock}`
 			: cleanedTrimmed;
 	} catch (e) {
-				console.error("AI failed — returns empty body, callers may save blank draft:", (e as Error).message);
-		return "";
+		console.warn("Draft verifier skipped due to AI error, keeping original draft:", (e as Error).message);
+		return body;
 	}
 }
 

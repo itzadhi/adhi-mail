@@ -80,4 +80,15 @@ describe("Rust WebAssembly API Core", () => {
     assert.equal(parsed.status, "failed");
     assert.equal(parsed.otpCode, "482910");
   });
+
+  it("ignores random 6-digit numbers and CSS hex colors in Rust", () => {
+    const [sPtr, sLen] = writeStr("Weekly product updates");
+    const [fPtr, fLen] = writeStr("news@example.com");
+    const [bPtr, bLen] = writeStr('<div style="color:#123456">Order #482910 confirmed on 2026-12-01.</div>');
+    const parsed = JSON.parse(readPacked(exports.rust_parse_dev(sPtr, sLen, fPtr, fLen, bPtr, bLen)));
+    exports.rust_free(sPtr, sLen);
+    exports.rust_free(fPtr, fLen);
+    exports.rust_free(bPtr, bLen);
+    assert.equal(parsed.otpCode, null);
+  });
 });

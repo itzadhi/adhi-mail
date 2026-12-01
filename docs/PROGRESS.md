@@ -69,6 +69,11 @@
 - **Batch 13: Branded API Docs Styling**
   - Updated `/api/docs` (`workers/api/openapi.ts`) with the Adhi Mail looping video background (`/media/bg-1080p.webm`, `/media/bg-poster.webp`), translucent glassmorphic Scalar CSS theme, and workspace top navigation bar.
   - Live deployed to `mail.itzadhi.in` (Version `6cf52d6f-3352-4dd3-b6f9-7d43fb1f7f5c`).
+- **Batch 14: Workers AI Reliability, D1 Agent Tools, & Strict OTP Parsing**
+  - Fixed `500` errors on `/api/v1/ai/summarize` and `/api/v1/ai/draft` (`workers/api/routes/ai.ts`) by handling empty/null/long inputs via `.nullish()` schemas, switching to supported Workers AI model fallback chain (`@cf/meta/llama-3.1-8b-instruct-fast`, `llama-3.1-8b-instruct`, `llama-3.2-3b-instruct`), and adding global Hono `onError` JSON error handling (`workers/api/index.ts`).
+  - Fixed `EmailAgent` and shared agent tools (`workers/agent/index.ts`, `workers/lib/tools.ts`, `workers/lib/ai.ts`) to query live D1 mailbox records (`Database(env.DB)`) instead of the legacy `MailboxDO` store and removed unsupported `@cf/moonshotai/kimi-k2.5` / `llama-4-scout` model references.
+  - Replaced bare 6-digit regexes with context-aware OTP extraction across TypeScript (`workers/inbound/dev-notifications.ts`), Rust WASM (`rust-api/src/dev_parser.rs`), and message read endpoints (`workers/api/routes/messages.ts`) so non-OTP 6-digit numbers and CSS hex colors (`#123456`) never show an `OTP` badge.
+  - Live deployed to `mail.itzadhi.in` (Version `e42b78fb-6bb8-4922-9500-c7abc2501f94`).
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.

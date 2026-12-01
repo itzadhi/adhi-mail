@@ -1,6 +1,20 @@
-// Pure-Rust Developer Notification Parser (OTP extraction + CI/CD provider detection)
+// Pure-Rust Developer Notification Parser (strict OTP extraction + CI/CD provider detection)
+
+const OTP_KEYWORDS: &[&str] = &[
+    "otp",
+    "verification",
+    "verify",
+    "passcode",
+    "security code",
+    "login code",
+    "one-time",
+    "2fa",
+    "two-factor",
+    "pin",
+];
 
 pub fn extract_otp(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -12,8 +26,15 @@ pub fn extract_otp(text: &str) -> Option<String> {
             let len = i - start;
             let prev_ok = start == 0 || !bytes[start - 1].is_ascii_alphanumeric();
             let next_ok = i == bytes.len() || !bytes[i].is_ascii_alphanumeric();
-            if len == 6 && prev_ok && next_ok {
-                return Some(text[start..i].to_string());
+            // Reject CSS hex (#123456)
+            let not_hex = start == 0 || bytes[start - 1] != b'#';
+            if (4..=8).contains(&len) && prev_ok && next_ok && not_hex {
+                let win_start = start.saturating_sub(48);
+                let win_end = (i + 48).min(lower.len());
+                let window = &lower[win_start..win_end];
+                if OTP_KEYWORDS.iter().any(|kw| window.contains(kw)) {
+                    return Some(text[start..i].to_string());
+                }
             }
         } else {
             i += 1;
