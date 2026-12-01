@@ -6,6 +6,7 @@ import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
 import ContactAvatar from "~/components/ContactAvatar";
 import { DevNotificationBar } from "~/components/DevNotificationBar";
+import { EmailAiInsights } from "~/components/EmailAiInsights";
 import { formatDetailDate, rewriteInlineImages } from "~/lib/utils";
 import type { Email } from "~/types";
 
@@ -43,6 +44,7 @@ export default function SingleMessageView({
 			</div>
 
 			<DevNotificationBar email={email} />
+			<EmailAiInsights email={email} />
 
 			<div className="flex-1 min-h-0">
 				<EmailIframe

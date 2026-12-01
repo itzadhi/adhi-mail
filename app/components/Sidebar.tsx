@@ -245,6 +245,15 @@ export default function Sidebar() {
 					<span>Automation Rules</span>
 					<span className="font-mono text-[10px] text-zinc-400">⚡</span>
 				</NavLink>
+				<a
+					href="/api/docs"
+					target="_blank"
+					rel="noreferrer"
+					className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/10 no-underline transition-colors"
+				>
+					<span>API Docs</span>
+					<span className="font-mono text-[10px] text-zinc-400">↗</span>
+				</a>
 			</div>
 
 			{/* Create folder dialog */}

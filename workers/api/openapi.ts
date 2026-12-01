@@ -148,12 +148,12 @@ export const openApiSpec = {
   paths: {
     "/auth/request-otp": {
       post: {
-        summary: "Request login verification code",
+        summary: "Request login or registration OTP code",
         requestBody: {
           required: true,
-          content: { "application/json": { schema: { type: "object", properties: { email: { type: "string", format: "email" } }, required: ["email"] } } },
+          content: { "application/json": { schema: { type: "object", properties: { email: { type: "string", format: "email" }, displayName: { type: "string" } }, required: ["email"] } } },
         },
-        responses: { 200: { description: "Code sent" }, 403: { description: "Invite required" } },
+        responses: { 200: { description: "Code sent" }, 403: { description: "Account suspended" } },
       },
     },
     "/auth/verify-otp": {
@@ -245,6 +245,26 @@ export const openApiSpec = {
     },
     "/audit": {
       get: { summary: "View audit log", responses: { 200: { description: "Audit log entries" } } },
+    },
+    "/ai/summarize": {
+      post: {
+        summary: "Summarize an email or thread with Workers AI",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", properties: { subject: { type: "string" }, sender: { type: "string" }, body: { type: "string" } }, required: ["body"] } } },
+        },
+        responses: { 200: { description: "Summary, action items, urgency, and suggested replies" } },
+      },
+    },
+    "/ai/draft": {
+      post: {
+        summary: "Generate or refine an email draft with Workers AI",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", properties: { mode: { type: "string", enum: ["new", "reply", "polish", "shorter", "formal"] }, prompt: { type: "string" }, currentDraft: { type: "string" } } } } },
+        },
+        responses: { 200: { description: "Generated HTML email draft" } },
+      },
     },
   },
 };

@@ -3,7 +3,7 @@
 //     https://opensource.org/licenses/Apache-2.0
 
 import { Button, Input, Tooltip } from "@cloudflare/kumo";
-import { ListIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import { ListIcon, MagnifyingGlassIcon, SparkleIcon, XIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useUIStore } from "~/hooks/useUIStore";
@@ -18,7 +18,7 @@ export default function Header() {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [searchParams] = useSearchParams();
-	const { toggleSidebar } = useUIStore();
+	const { toggleSidebar, isAgentPanelOpen, toggleAgentPanel } = useUIStore();
 
 	// Global "/" shortcut to focus search
 	useEffect(() => {
@@ -140,11 +140,24 @@ export default function Header() {
 			<div className="flex items-center gap-2 ml-auto shrink-0">
 				<button
 					type="button"
+					onClick={toggleAgentPanel}
+					aria-pressed={isAgentPanelOpen}
+					className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+						isAgentPanelOpen
+							? "border-violet-400/60 bg-violet-600/30 text-white"
+							: "border-white/15 bg-white/10 hover:bg-white/15 text-zinc-200"
+					}`}
+				>
+					<SparkleIcon size={14} className="text-violet-300" />
+					<span className="hidden sm:inline">AI Assistant</span>
+				</button>
+				<button
+					type="button"
 					onClick={() => window.dispatchEvent(new CustomEvent("adhi:open-palette"))}
-					className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-2.5 py-1 text-xs text-zinc-300 transition-colors cursor-pointer"
+					className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 px-2.5 py-1 text-xs text-zinc-200 transition-colors cursor-pointer"
 				>
 					<span>Commands</span>
-					<kbd className="rounded bg-white/5 border border-white/10 px-1 py-0.5 text-[10px] font-mono text-zinc-400">⌘K</kbd>
+					<kbd className="rounded bg-black/40 border border-white/15 px-1 py-0.5 text-[10px] font-mono text-zinc-200">⌘K</kbd>
 				</button>
 				<div className="hidden md:flex items-center gap-2 mr-1"><MailboxAvatar mailbox={mailbox} size="sm" editable /><span className="text-sm font-semibold text-kumo-default">{mailbox?.settings?.fromName || mailbox?.name}</span></div>
 			</div>

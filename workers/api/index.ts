@@ -18,6 +18,7 @@ import { searchRouter } from "./routes/search";
 import { webhooksRouter } from "./routes/webhooks";
 import { keysRouter } from "./routes/keys";
 import { auditRouter } from "./routes/audit";
+import { aiRouter } from "./routes/ai";
 import { openapiRouter } from "./openapi";
 import { rustConfig, rustHealth, rustRouteDispatch } from "../rust/bridge";
 
@@ -100,6 +101,9 @@ api.route("/v1/api-keys", keysRouter);
 
 api.use("/v1/audit/*", authMiddleware);
 api.route("/v1/audit", auditRouter);
+
+api.use("/v1/ai/*", authMiddleware);
+api.route("/v1/ai", aiRouter);
 
 // Catch-all 404 for API
 api.all("/v1/*", (c) => c.json({ error: "Endpoint not found", code: "NOT_FOUND" }, 404));

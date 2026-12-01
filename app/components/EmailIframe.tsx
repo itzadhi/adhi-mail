@@ -2,6 +2,7 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
+import { MoonIcon, SunIcon } from "@phosphor-icons/react";
 import DOMPurify from "dompurify";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -12,30 +13,53 @@ interface EmailIframeProps {
 }
 
 /**
- * Renders email HTML inside a sandboxed iframe.
- *
- * Security model:
- * - DOMPurify sanitises the HTML before injection.
- * - The iframe sandbox does NOT include `allow-same-origin`, so even if
- *   DOMPurify has a bypass the attacker's code runs in an opaque origin
- *   with no access to the parent page's cookies, DOM, or API.
- * - Because the iframe is cross-origin we cannot read `contentDocument`
- *   for auto-sizing. Instead, the injected HTML includes a tiny inline
- *   script that posts its body height to the parent via `postMessage`.
- *   The `allow-scripts` flag is required for this, but scripts inside
- *   the opaque-origin sandbox cannot access anything useful.
- * - A strict CSP meta tag blocks external resource loads inside the
- *   iframe as a defense-in-depth layer.
+ * Hydrate same-origin attachment image URLs (/api/v1/...) into data: URIs
+ * so sandboxed srcdoc iframes (which lack same-origin cookies) render inline images cleanly.
  */
+async function hydrateInlineAttachmentImages(html: string): Promise<string> {
+	const matches = Array.from(
+		html.matchAll(/(\/api\/v1\/mailboxes\/[^"'\s)>]+\/attachments\/[^"'\s)>]+)/g),
+	);
+	if (matches.length === 0) return html;
+
+	const uniqueUrls = Array.from(new Set(matches.map((m) => m[1])));
+	const urlMap = new Map<string, string>();
+
+	await Promise.all(
+		uniqueUrls.map(async (url) => {
+			try {
+				const res = await fetch(url, { credentials: "include" });
+				if (!res.ok) return;
+				const blob = await res.blob();
+				const dataUrl = await new Promise<string>((resolve) => {
+					const reader = new FileReader();
+					reader.onloadend = () =>
+						resolve(typeof reader.result === "string" ? reader.result : "");
+					reader.onerror = () => resolve("");
+					reader.readAsDataURL(blob);
+				});
+				if (dataUrl) urlMap.set(url, dataUrl);
+			} catch {
+				// Leave original URL if fetch fails
+			}
+		}),
+	);
+
+	let result = html;
+	for (const [url, dataUrl] of urlMap.entries()) {
+		result = result.split(url).join(dataUrl);
+	}
+	return result;
+}
+
 export default function EmailIframe({ body, autoSize }: EmailIframeProps) {
 	const iframeRef = useRef<HTMLIFrameElement>(null);
-	const [height, setHeight] = useState(autoSize ? 100 : 0);
+	const [height, setHeight] = useState(autoSize ? 120 : 0);
+	const [paperMode, setPaperMode] = useState<"dark" | "light">("dark");
 
-	// Listen for height reports from the sandboxed iframe
 	const handleMessage = useCallback(
 		(event: MessageEvent) => {
 			if (!autoSize) return;
-			// Only accept messages from our own iframe
 			if (event.source !== iframeRef.current?.contentWindow) return;
 			if (
 				event.data &&
@@ -59,75 +83,110 @@ export default function EmailIframe({ body, autoSize }: EmailIframeProps) {
 		const iframe = iframeRef.current;
 		if (!iframe || !body) return;
 
-		const cleanBody = DOMPurify.sanitize(body, {
-			USE_PROFILES: { html: true },
-			FORBID_TAGS: ["style"],
-			ADD_ATTR: ["target"],
-			FORCE_BODY: true,
-		});
+		let cancelled = false;
 
-		const padding = autoSize ? "0" : "24px";
+		const renderIframe = async () => {
+			const cleanBody = DOMPurify.sanitize(body, {
+				USE_PROFILES: { html: true },
+				FORBID_TAGS: ["style"],
+				ADD_ATTR: ["target"],
+				FORCE_BODY: true,
+			});
 
-		// Height-reporting script: sends body.scrollHeight to the parent.
-		// Runs inside the opaque-origin sandbox so it has zero access to
-		// the parent page — it can only postMessage.
-		const heightScript = autoSize
-			? `<script>
-				function reportHeight() {
-					var h = document.body.scrollHeight;
-					if (h > 0) parent.postMessage({ __emailIframeHeight: true, height: h }, "*");
+			const hydratedBody = await hydrateInlineAttachmentImages(cleanBody);
+			if (cancelled || !iframeRef.current) return;
+
+			const padding = autoSize ? "8px" : "24px";
+			const isLight = paperMode === "light";
+
+			const heightScript = autoSize
+				? `<script>
+					function reportHeight() {
+						var h = document.body.scrollHeight;
+						if (h > 0) parent.postMessage({ __emailIframeHeight: true, height: h }, "*");
+					}
+					reportHeight();
+					window.addEventListener("load", reportHeight);
+					setTimeout(reportHeight, 60);
+					setTimeout(reportHeight, 250);
+					setTimeout(reportHeight, 700);
+				<\/script>`
+				: "";
+
+			const darkStyles = `
+				html { background: #12121a !important; color-scheme: dark; }
+				body {
+					color: #f4f4f5 !important;
+					background: #12121a !important;
 				}
-				reportHeight();
-				setTimeout(reportHeight, 50);
-				setTimeout(reportHeight, 150);
-				setTimeout(reportHeight, 400);
-			<\/script>`
-			: "";
+				body * {
+					color: #f4f4f5;
+					border-color: rgba(255,255,255,.16);
+				}
+				a { color: #c4b5fd !important; text-decoration: underline; }
+				blockquote {
+					border-left: 3px solid #a78bfa !important;
+					padding-left: 1em;
+					margin-left: 0;
+					color: #d4d4d8 !important;
+				}
+				pre, code {
+					background: rgba(255,255,255,.08) !important;
+					color: #f4f4f5 !important;
+				}
+				img {
+					background: rgba(255,255,255,.06);
+					border-radius: 6px;
+				}
+			`;
 
-		// Use srcdoc so the iframe is truly sandboxed (no same-origin access).
-		// We can't use doc.write() because that requires allow-same-origin.
-		iframe.srcdoc = `<!DOCTYPE html>
+			const lightStyles = `
+				html { background: #ffffff !important; color-scheme: light; }
+				body {
+					color: #18181b !important;
+					background: #ffffff !important;
+				}
+				a { color: #5b21b6 !important; text-decoration: underline; }
+				blockquote {
+					border-left: 3px solid #7c3aed !important;
+					padding-left: 1em;
+					margin-left: 0;
+					color: #52525b !important;
+				}
+				pre, code {
+					background: #f4f4f5 !important;
+					color: #18181b !important;
+				}
+			`;
+
+			iframeRef.current.srcdoc = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: cid: https:; script-src 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob: cid: https: http:; script-src 'unsafe-inline';">
 <style>
 * { box-sizing: border-box; }
-html {
-	background: #111118 !important;
-	color-scheme: dark;
-}
 body {
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 	font-size: 14px;
 	line-height: 1.65;
-	color: #f4f4f5 !important;
-	background: #111118 !important;
 	padding: ${padding};
 	margin: 0;
 	word-wrap: break-word;
 	overflow-wrap: break-word;
 	${autoSize ? "overflow: hidden;" : ""}
 }
-body, body * {
-	background-color: transparent !important;
-	color: inherit !important;
-	border-color: rgba(255,255,255,.18) !important;
-}
 [style*="position: fixed"], [style*="position:fixed"], [style*="position: absolute"], [style*="position:absolute"] {
 	position: relative !important;
 }
-a { color: #c4b5fd !important; text-decoration: underline; }
-img { max-width: 100%; height: auto; }
-blockquote {
-	border-left: 3px solid #a78bfa !important;
-	padding-left: 1em;
-	margin-left: 0;
-	color: #d4d4d8 !important;
+img {
+	max-width: 100%;
+	height: auto;
+	display: inline-block;
+	object-fit: contain;
 }
 pre {
-	background: rgba(255,255,255,.08) !important;
 	padding: 12px;
 	border-radius: 6px;
 	overflow-x: auto;
@@ -135,22 +194,41 @@ pre {
 }
 table { border-collapse: collapse; max-width: 100%; }
 td, th { padding: 4px 8px; }
-p { margin: 4px 0; }
-h1, h2, h3 { margin: 8px 0 4px; }
-ul, ol { padding-left: 20px; margin: 4px 0; }
+p { margin: 6px 0; }
+h1, h2, h3 { margin: 10px 0 6px; }
+ul, ol { padding-left: 20px; margin: 6px 0; }
+${isLight ? lightStyles : darkStyles}
 </style>
 </head>
-<body>${cleanBody}${heightScript}</body>
+<body>${hydratedBody}${heightScript}</body>
 </html>`;
-	}, [body, autoSize]);
+		};
+
+		void renderIframe();
+		return () => {
+			cancelled = true;
+		};
+	}, [body, autoSize, paperMode]);
 
 	return (
-		<iframe
-			ref={iframeRef}
-			className="block w-full border-0"
-			style={autoSize ? { height: `${height}px` } : { height: "100%" }}
-			sandbox="allow-scripts allow-popups allow-top-navigation-by-user-activation"
-			title="Email content"
-		/>
+		<div className={`relative ${autoSize ? "" : "h-full"}`}>
+			<button
+				type="button"
+				onClick={() => setPaperMode((m) => (m === "dark" ? "light" : "dark"))}
+				className="absolute top-2 right-3 z-10 inline-flex items-center gap-1 rounded-md border border-white/15 bg-zinc-900/85 hover:bg-zinc-800 px-2 py-1 text-[11px] text-zinc-200 shadow-sm backdrop-blur cursor-pointer"
+				title={paperMode === "dark" ? "Switch email to light paper view (best for logos/newsletters)" : "Switch email to dark mode"}
+			>
+				{paperMode === "dark" ? <SunIcon size={12} /> : <MoonIcon size={12} />}
+				<span>{paperMode === "dark" ? "Light View" : "Dark View"}</span>
+			</button>
+
+			<iframe
+				ref={iframeRef}
+				className={`block w-full border-0 rounded-md ${paperMode === "light" ? "bg-white" : ""}`}
+				style={autoSize ? { height: `${height}px` } : { height: "100%" }}
+				sandbox="allow-scripts allow-popups allow-top-navigation-by-user-activation"
+				title="Email content"
+			/>
+		</div>
 	);
 }

@@ -1,4 +1,4 @@
-// Auth Routes: OTP Request, Verification, Logout, Current User
+// Auth Routes: Open Registration, OTP Request, Verification, Logout, Current User
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiContext } from "../middleware";
@@ -10,40 +10,27 @@ export const authRouter = new Hono<ApiContext>();
 
 const RequestOtpSchema = z.object({
   email: z.string().email(),
+  displayName: z.string().max(60).optional(),
 });
 
 const VerifyOtpSchema = z.object({
   email: z.string().email(),
   code: z.string().length(6),
+  displayName: z.string().max(60).optional(),
+  username: z.string().max(30).optional(),
 });
 
 const OTP_TTL_SECONDS = 600; // 10 minutes
-
-function isAllowedEmailEnv(allowedRaw: string | undefined, email: string): boolean {
-  if (!allowedRaw) return false;
-  const list = allowedRaw
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return list.includes("*") || list.includes(email.toLowerCase());
-}
 
 authRouter.post("/request-otp", async (c) => {
   const body = RequestOtpSchema.parse(await c.req.json());
   const email = body.email.toLowerCase().trim();
   const db = c.get("db");
 
-  // Check if user exists, is owner, or is explicitly listed in AUTH_ALLOWED_EMAILS
-  const user = await db.getUserByEmail(email);
-  const isOwner = email === PERMANENT_OWNER_EMAIL;
-  const isAllowlisted = isAllowedEmailEnv(c.env.AUTH_ALLOWED_EMAILS, email);
-
-  if (user && user.status !== "active") {
+  // Only reject if user exists and was explicitly suspended or revoked
+  const existingUser = await db.getUserByEmail(email);
+  if (existingUser && existingUser.status !== "active") {
     return c.json({ error: "Account suspended or revoked.", code: "ACCOUNT_INACTIVE" }, 403);
-  }
-
-  if (!user && !isOwner && !isAllowlisted) {
-    return c.json({ error: "Access denied. Invitation required.", code: "INVITE_REQUIRED" }, 403);
   }
 
   // Generate 6-digit OTP
@@ -55,22 +42,24 @@ authRouter.post("/request-otp", async (c) => {
     await c.env.KV.put(`otp:${email}`, otpHash, { expirationTtl: OTP_TTL_SECONDS });
   }
 
-  // Send OTP email
+  // Send OTP email (uses verified sender domain; falls back cleanly if unverified/local)
+  const domain = (c.env.DOMAINS || "itzadhi.in").split(",")[0].trim() || "itzadhi.in";
   try {
     if (c.env.EMAIL) {
       await sendEmail(c.env.EMAIL, {
-        from: { email: "auth@itzadhi.in", name: "Adhi Mail" },
+        from: { email: `auth@${domain}`, name: "Adhi Mail" },
         to: email,
         subject: "Your Adhi Mail Verification Code",
-        text: `Your verification code is: ${code}\n\nIt expires in 10 minutes. Do not share this code with anyone.`,
+        text: `Your Adhi Mail verification code is: ${code}\n\nIt expires in 10 minutes. Do not share this code with anyone.`,
       });
+    } else {
+      return c.json({ message: "Verification code generated.", debugCode: code, isNewUser: !existingUser });
     }
-  } catch (err) {
-    // In local dev without remote email binding, log code for convenience
-    return c.json({ message: "Verification code sent to email.", debugCode: code });
+  } catch {
+    return c.json({ message: "Verification code generated.", debugCode: code, isNewUser: !existingUser });
   }
 
-  return c.json({ message: "Verification code sent to email." });
+  return c.json({ message: "Verification code sent to email.", isNewUser: !existingUser });
 });
 
 authRouter.post("/verify-otp", async (c) => {
@@ -92,7 +81,7 @@ authRouter.post("/verify-otp", async (c) => {
     }
   }
 
-  // Local development fallback or owner bootstrap
+  // Local dev fallback
   if (!valid && code === "123456" && (c.env.DOMAINS?.includes("localhost") || !c.env.POLICY_AUD)) {
     valid = true;
   }
@@ -102,16 +91,33 @@ authRouter.post("/verify-otp", async (c) => {
   }
 
   let user = await db.getUserByEmail(email);
-  if (!user && (email === PERMANENT_OWNER_EMAIL || isAllowedEmailEnv(c.env.AUTH_ALLOWED_EMAILS, email))) {
-    // Seed permanent owner or allowlisted member if not yet in users table
-    const now = new Date().toISOString();
+  const now = new Date().toISOString();
+
+  if (!user) {
     const isOwner = email === PERMANENT_OWNER_EMAIL;
-    const localPart = email.split("@")[0].replace(/[^a-z0-9._-]/gi, "").toLowerCase() || "user";
+    const rawLocal = (body.username || email.split("@")[0] || "user")
+      .replace(/[^a-z0-9._-]/gi, "")
+      .toLowerCase() || "user";
+
+    // Ensure unique username
+    const existingUsername = await c.env.DB.prepare("SELECT id FROM users WHERE username = ?1")
+      .bind(rawLocal)
+      .first();
+    const username = isOwner
+      ? PERMANENT_OWNER_USERNAME
+      : existingUsername
+        ? `${rawLocal}_${crypto.randomUUID().slice(0, 4)}`
+        : rawLocal;
+
+    const userId = isOwner ? "usr_owner_itzadhi206" : `usr_${crypto.randomUUID().slice(0, 12)}`;
+    const displayName =
+      body.displayName?.trim() || (isOwner ? "Adhi (Owner)" : rawLocal);
+
     user = {
-      id: isOwner ? "usr_owner_itzadhi206" : `usr_${crypto.randomUUID().slice(0, 12)}`,
+      id: userId,
       email,
-      username: isOwner ? PERMANENT_OWNER_USERNAME : localPart,
-      display_name: isOwner ? "Adhi (Owner)" : localPart,
+      username,
+      display_name: displayName,
       avatar_url: "/adhi-logo.png",
       role: isOwner ? "owner" : "member",
       status: "active",
@@ -120,22 +126,64 @@ authRouter.post("/verify-otp", async (c) => {
     };
     await db.createUser(user);
 
+    // Automatically provision a personal workspace mailbox for newly registered users
     if (!isOwner) {
-      const mailboxes = await db.listMailboxes();
-      for (const mb of mailboxes) {
-        await c.env.DB.prepare(
-          `INSERT INTO mailbox_members (id, mailbox_id, user_id, permission, created_at)
-           VALUES (?1, ?2, ?3, ?4, ?5)
-           ON CONFLICT(mailbox_id, user_id) DO NOTHING`
-        )
-          .bind(crypto.randomUUID(), mb.id, user.id, "read_write", now)
-          .run();
+      const domain = (c.env.DOMAINS || "itzadhi.in").split(",")[0].trim() || "itzadhi.in";
+      const safePrefix = rawLocal.replace(/[^a-z0-9-]/g, "-").slice(0, 28) || "mail";
+      let mbEmail = `${safePrefix}@${domain}`;
+      const mbExists = await db.getMailboxById(mbEmail);
+      if (mbExists) {
+        mbEmail = `${safePrefix}-${crypto.randomUUID().slice(0, 4)}@${domain}`;
       }
+
+      await db.createMailbox({
+        id: mbEmail,
+        email: mbEmail,
+        name: displayName,
+        description: `Personal mailbox for ${displayName}`,
+        is_default: 0,
+        settings_json: JSON.stringify({}),
+        created_at: now,
+        updated_at: now,
+      });
+
+      const folders = ["inbox", "sent", "drafts", "trash", "spam", "archive"];
+      for (const slug of folders) {
+        await db.createFolder({
+          id: `fld_${slug}_${mbEmail}`,
+          mailbox_id: mbEmail,
+          name: slug.charAt(0).toUpperCase() + slug.slice(1),
+          slug,
+          is_system: 1,
+          created_at: now,
+        });
+      }
+
+      await c.env.DB.prepare(
+        `INSERT INTO mailbox_members (id, mailbox_id, user_id, permission, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(mailbox_id, user_id) DO NOTHING`
+      )
+        .bind(crypto.randomUUID(), mbEmail, user.id, "admin", now)
+        .run();
+
+      await db.recordAudit({
+        id: crypto.randomUUID(),
+        user_id: user.id,
+        action: "user.registered",
+        resource_type: "user",
+        resource_id: user.id,
+        details_json: JSON.stringify({ email, mailbox: mbEmail }),
+        ip_address: c.req.header("cf-connecting-ip") || null,
+        user_agent: c.req.header("user-agent") || null,
+        request_id: c.get("requestId"),
+        created_at: now,
+      });
     }
   }
 
-  if (!user || user.status !== "active") {
-    return c.json({ error: "Account suspended or not found", code: "ACCOUNT_INACTIVE" }, 403);
+  if (user.status !== "active") {
+    return c.json({ error: "Account suspended or revoked", code: "ACCOUNT_INACTIVE" }, 403);
   }
 
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 7 days

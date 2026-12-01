@@ -284,6 +284,22 @@ const api = {
 		const res = await get<{ logs: AuditLogItem[] }>("/api/v1/audit", { params: { limit: String(limit) } });
 		return res.logs ?? [];
 	},
+
+	// Workers AI
+	aiSummarize: (data: { subject: string; sender: string; body: string }) =>
+		post<{
+			summary: string;
+			actionItems: string[];
+			urgency: "low" | "medium" | "high";
+			suggestedReplies: string[];
+		}>("/api/v1/ai/summarize", data),
+	aiDraft: (data: {
+		mode: "new" | "reply" | "polish" | "shorter" | "formal";
+		prompt?: string;
+		subject?: string;
+		currentDraft?: string;
+		contextEmail?: { sender?: string; subject?: string; body?: string };
+	}) => post<{ html: string; model: string }>("/api/v1/ai/draft", data),
 };
 
 export default api;

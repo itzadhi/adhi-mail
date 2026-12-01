@@ -4,6 +4,7 @@
 
 import { useEffect, useRef } from "react";
 import { Outlet, useParams } from "react-router";
+import AgentSidebar from "~/components/AgentSidebar";
 import ComposeEmail from "~/components/ComposeEmail";
 import Header from "~/components/Header";
 import Sidebar from "~/components/Sidebar";
@@ -30,10 +31,11 @@ export default function MailboxRoute() {
 	const prevMailboxIdRef = useRef<string | undefined>(undefined);
 	const {
 		isSidebarOpen,
+		isAgentPanelOpen,
 		closeSidebar,
 		closePanel,
 		closeComposeModal,
-		openComposeModal,
+		startCompose,
 	} = useUIStore();
 
 	useEffect(() => {
@@ -54,7 +56,7 @@ export default function MailboxRoute() {
 		<div className="relative adhi-wash flex h-screen overflow-hidden text-zinc-100">
 			<BackgroundVideo />
 
-			<CommandPalette onCompose={openComposeModal} />
+			<CommandPalette onCompose={() => startCompose()} />
 
 			{isSidebarOpen && (
 				<div
@@ -81,6 +83,12 @@ export default function MailboxRoute() {
 					<Outlet />
 				</main>
 			</div>
+
+			{isAgentPanelOpen && (
+				<div className="relative z-20 adhi-agent-panel flex w-full sm:w-[360px] shrink-0 border-l border-white/15 flex-col bg-zinc-950/85 backdrop-blur-xl overflow-hidden">
+					<AgentSidebar />
+				</div>
+			)}
 
 			<ComposeEmail />
 		</div>

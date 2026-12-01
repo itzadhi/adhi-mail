@@ -1,15 +1,17 @@
 import { Button, Input, useKumoToastManager } from "@cloudflare/kumo";
-import { EnvelopeSimpleIcon, LockKeyIcon } from "@phosphor-icons/react";
+import { EnvelopeSimpleIcon, LockKeyIcon, UserPlusIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { BackgroundVideo } from "~/components/BackgroundVideo";
 
 export function meta() {
-  return [{ title: "Sign in · Adhi Mail" }];
+  return [{ title: "Sign in or Register · Adhi Mail" }];
 }
 
 export default function LoginRoute() {
   const toast = useKumoToastManager();
+  const [mode, setMode] = useState<"signin" | "register">("signin");
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
@@ -22,7 +24,10 @@ export default function LoginRoute() {
       const response = await fetch("/api/v1/auth/request-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          displayName: displayName.trim() || undefined,
+        }),
       });
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -34,7 +39,7 @@ export default function LoginRoute() {
         setCode(data.debugCode);
         toast.add({ title: `Code generated: ${data.debugCode}` });
       } else {
-        toast.add({ title: "Verification code sent to email" });
+        toast.add({ title: "Verification code sent to your email" });
       }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not send code");
@@ -50,7 +55,11 @@ export default function LoginRoute() {
       const response = await fetch("/api/v1/auth/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code }),
+        body: JSON.stringify({
+          email,
+          code,
+          displayName: displayName.trim() || undefined,
+        }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error || "Invalid verification code");
@@ -67,20 +76,53 @@ export default function LoginRoute() {
       <BackgroundVideo />
 
       <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/20 bg-zinc-950/75 p-7 shadow-2xl backdrop-blur-xl sm:p-8">
-        <div className="mb-6 flex items-center gap-3.5">
-          <img
-            src="/adhi-logo.png"
-            alt="Adhi Mail"
-            className="h-12 w-12 rounded-xl object-cover ring-1 ring-white/20"
-          />
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-white">Adhi Mail</h1>
-            <p className="text-xs text-zinc-300 mt-0.5">Private Workspace Mail</p>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/adhi-logo.png"
+              alt="Adhi Mail"
+              className="h-12 w-12 rounded-xl object-cover ring-1 ring-white/20"
+            />
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-white">Adhi Mail</h1>
+              <p className="text-xs text-zinc-300 mt-0.5">
+                {mode === "register" ? "Create your workspace account" : "Sign in or register"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex rounded-lg border border-white/15 bg-black/40 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signin");
+                setErrorMessage("");
+              }}
+              className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                mode === "signin" ? "bg-violet-600 text-white" : "text-zinc-300 hover:text-white"
+              }`}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("register");
+                setErrorMessage("");
+              }}
+              className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                mode === "register" ? "bg-violet-600 text-white" : "text-zinc-300 hover:text-white"
+              }`}
+            >
+              Register
+            </button>
           </div>
         </div>
 
         <p className="mb-6 text-sm leading-relaxed text-zinc-200">
-          Enter your invited workspace email address to receive a 6-digit verification code.
+          {mode === "register"
+            ? "Register with your email address. We'll automatically provision your @itzadhi.in mailbox."
+            : "Enter your email address to sign in — new accounts are registered automatically."}
         </p>
 
         {errorMessage && (
@@ -100,12 +142,22 @@ export default function LoginRoute() {
             }}
             className="space-y-4"
           >
+            {mode === "register" && (
+              <Input
+                label="Full Name"
+                type="text"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                placeholder="Loghit"
+                required
+              />
+            )}
             <Input
               label="Email Address"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="name@example.com"
+              placeholder="name@gmail.com"
               required
             />
             <Button
@@ -113,9 +165,9 @@ export default function LoginRoute() {
               variant="primary"
               className="w-full"
               loading={busy}
-              icon={<EnvelopeSimpleIcon size={17} />}
+              icon={mode === "register" ? <UserPlusIcon size={17} /> : <EnvelopeSimpleIcon size={17} />}
             >
-              Send Verification Code
+              {mode === "register" ? "Register & Send Code" : "Send Verification Code"}
             </Button>
           </form>
         ) : (
@@ -147,7 +199,7 @@ export default function LoginRoute() {
               loading={busy}
               icon={<LockKeyIcon size={17} />}
             >
-              Verify &amp; Sign In
+              Verify &amp; Enter Workspace
             </Button>
             <button
               type="button"

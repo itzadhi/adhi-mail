@@ -8,6 +8,7 @@ import {
   ArchiveIcon,
   TrashIcon,
   KeyIcon,
+  BookOpenIcon,
   SignOutIcon,
   XIcon,
   AtIcon,
@@ -160,6 +161,17 @@ export function CommandPalette({ onCompose, onNavigate }: CommandPaletteProps) {
       category: "Developer",
       icon: <ShieldCheckIcon size={16} />,
       action: () => go("/?tab=audit"),
+    },
+    {
+      id: "api-docs",
+      title: "OpenAPI 3.1 Reference",
+      subtitle: "Interactive REST API docs at /api/docs",
+      category: "Developer",
+      icon: <BookOpenIcon size={16} />,
+      action: () => {
+        setIsOpen(false);
+        window.open("/api/docs", "_blank");
+      },
     },
     {
       id: "logout",

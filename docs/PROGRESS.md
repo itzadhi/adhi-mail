@@ -59,6 +59,13 @@
   - Fixed high-contrast dark theme tokens across Kumo controls, `<select>/<option>` dropdowns, dialogs, and sandboxed `EmailIframe`.
   - Fixed multi-user access: loaded `mailbox_members` permissions in `authMiddleware`, exempted `/api/v1/users/invite/preview` & `/invite/accept` from auth, added `/invite` frontend route (`app/routes/invite.tsx`), direct `POST /api/v1/users`, `PUT /api/v1/users/:id/mailboxes`, and `AUTH_ALLOWED_EMAILS` auto-provisioning.
   - Live deployed to `mail.itzadhi.in` (Version `30e97722-78ea-423e-9ea6-23cf2863dbf6`).
+- **Batch 12: Open Registration, Seamless Workers AI, Rich Compose & Image Hydration**
+  - Opened registration & sign-in on `/login` (`workers/api/routes/auth.ts`, `app/routes/login.tsx`): removed invitation gate so any user can register via OTP and receive an auto-provisioned `@itzadhi.in` mailbox.
+  - Restored & expanded OpenAPI 3.1 Docs (`/api/docs`, `workers/api/openapi.ts`) with links across Home, Sidebar, and Command Palette.
+  - Fixed email HTML & image rendering (`EmailIframe.tsx`, `EmailAttachmentList.tsx`): authenticated inline attachment hydration (`data:` URIs inside `srcdoc`), Dark/Light reader toggle, and visual image attachment thumbnails.
+  - Completed Compose (`ComposePanel.tsx`, `RichTextEditor.tsx`, `useComposeForm.ts`, `workers/api/routes/messages.ts`): full rich-text toolbar (headings, alignment, code, highlight, inline image upload), file attachments (<=5MB in KV + drag-and-drop), alias sender selection, and real outbound delivery for Send, Reply, and Forward.
+  - Integrated Workers AI (`workers/api/routes/ai.ts`, `EmailAiInsights.tsx`, `ComposePanel.tsx`, toggleable `AgentSidebar` drawer) for 1-click thread summarization, smart replies, and inline AI draft writing/polishing.
+  - Live deployed to `mail.itzadhi.in` (Version `1d400a8d-5fde-4179-a41f-c7bea18dd704`).
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.

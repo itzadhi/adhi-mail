@@ -12,18 +12,24 @@ const SendEmailSchema = z.object({
   to: z.union([z.string().email(), z.array(z.string().email())]),
   cc: z.union([z.string().email(), z.array(z.string().email())]).optional(),
   bcc: z.union([z.string().email(), z.array(z.string().email())]).optional(),
+  from: z.union([z.string(), z.object({ email: z.string().email(), name: z.string().optional() })]).optional(),
   fromName: z.string().optional(),
-  subject: z.string().min(1),
+  subject: z.string().optional().default("(no subject)"),
   bodyText: z.string().optional(),
   bodyHtml: z.string().optional(),
+  html: z.string().optional(),
+  text: z.string().optional(),
+  body: z.string().optional(),
   inReplyTo: z.string().optional(),
+  in_reply_to: z.string().optional(),
   references: z.array(z.string()).optional(),
   threadId: z.string().optional(),
+  thread_id: z.string().optional(),
   attachments: z.array(
     z.object({
       filename: z.string(),
       mimetype: z.string(),
-      contentBase64: z.string(), // base64 encoded binary
+      contentBase64: z.string(),
       disposition: z.enum(["attachment", "inline"]).default("attachment"),
       contentId: z.string().optional(),
     })
@@ -163,7 +169,11 @@ const getMessageHandler = async (c: any) => {
 messagesRouter.get("/:mailboxId/messages/:id", requirePermission("mailboxes:read", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), getMessageHandler);
 messagesRouter.get("/:mailboxId/emails/:id", requirePermission("mailboxes:read", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), getMessageHandler);
 
-messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
+// Shared handler for sending emails, replies, and forwards with full attachment support
+async function processAndSendEmail(
+  c: any,
+  opts?: { overrideThreadId?: string; overrideInReplyTo?: string; overrideReferences?: string[] }
+) {
   const db = c.get("db");
   const mailboxId = c.req.param("mailboxId")!;
   const body = SendEmailSchema.parse(await c.req.json());
@@ -171,17 +181,45 @@ messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", 
   if (!mailbox) return c.json({ error: "Mailbox not found", code: "NOT_FOUND" }, 404);
 
   const messageId = crypto.randomUUID();
-  const threadId = body.threadId || messageId;
+  const threadId = opts?.overrideThreadId || body.threadId || body.thread_id || messageId;
+  const inReplyTo = opts?.overrideInReplyTo || body.inReplyTo || body.in_reply_to || null;
+  const references = opts?.overrideReferences || body.references || [];
   const now = new Date().toISOString();
-  const fromAddress = mailbox.email;
-  const fromName = body.fromName || mailbox.name;
+
+  // Resolve sender address (allows verified alias belonging to mailbox)
+  let fromAddress = mailbox.email;
+  let fromName = body.fromName || mailbox.name;
+  if (typeof body.from === "object" && body.from?.email) {
+    fromName = body.from.name || fromName;
+    if (body.from.email.toLowerCase() !== mailbox.email.toLowerCase()) {
+      const alias = await db.getAliasByEmail(body.from.email);
+      if (alias && alias.mailbox_id === mailbox.id) {
+        fromAddress = alias.alias_email;
+      }
+    }
+  } else if (typeof body.from === "string" && body.from.toLowerCase() !== mailbox.email.toLowerCase()) {
+    const alias = await db.getAliasByEmail(body.from);
+    if (alias && alias.mailbox_id === mailbox.id) {
+      fromAddress = alias.alias_email;
+    }
+  }
+
+  const resolvedHtml = body.bodyHtml || body.html || (body.body ? `<p>${body.body}</p>` : undefined);
+  const resolvedText =
+    body.bodyText ||
+    body.text ||
+    body.body ||
+    (resolvedHtml ? resolvedHtml.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "");
 
   // 1. Process outbound attachments (store <= 5MB in KV)
   const outboundAttachments: any[] = [];
   if (body.attachments) {
     for (const att of body.attachments) {
       const attId = crypto.randomUUID();
-      const binary = Uint8Array.from(atob(att.contentBase64), (ch) => ch.charCodeAt(0));
+      const base64Clean = att.contentBase64.includes(",")
+        ? att.contentBase64.split(",")[1]
+        : att.contentBase64;
+      const binary = Uint8Array.from(atob(base64Clean), (ch) => ch.charCodeAt(0));
       const size = binary.byteLength;
 
       if (size <= 5 * 1024 * 1024) {
@@ -204,7 +242,7 @@ messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", 
       outboundAttachments.push({
         filename: att.filename,
         type: att.mimetype,
-        content: att.contentBase64,
+        content: base64Clean,
         disposition: att.disposition,
         contentId: att.contentId,
       });
@@ -220,9 +258,10 @@ messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", 
         bcc: body.bcc,
         from: { email: fromAddress, name: fromName },
         subject: body.subject,
-        text: body.bodyText,
-        html: body.bodyHtml,
+        text: resolvedText,
+        html: resolvedHtml,
         attachments: outboundAttachments,
+        headers: inReplyTo ? { "In-Reply-To": inReplyTo } : undefined,
       });
     }
   } catch (err) {
@@ -241,7 +280,7 @@ messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", 
     id: threadId,
     mailbox_id: mailbox.id,
     subject: body.subject,
-    snippet: (body.bodyText || "").slice(0, 160),
+    snippet: resolvedText.slice(0, 160),
     last_message_at: now,
     message_count: 1,
     is_read: 1,
@@ -259,17 +298,17 @@ messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", 
     folder_id: sentFolder.id,
     alias_id: null,
     message_id_header: `<${messageId}@${fromAddress.split("@")[1]}>`,
-    in_reply_to: body.inReplyTo || null,
-    email_references_json: JSON.stringify(body.references || []),
+    in_reply_to: inReplyTo,
+    email_references_json: JSON.stringify(references),
     sender: fromAddress,
     sender_name: fromName,
     recipient: Array.isArray(body.to) ? body.to.join(", ") : body.to,
     cc: body.cc ? (Array.isArray(body.cc) ? body.cc.join(", ") : body.cc) : null,
     bcc: body.bcc ? (Array.isArray(body.bcc) ? body.bcc.join(", ") : body.bcc) : null,
     subject: body.subject,
-    snippet: (body.bodyText || "").slice(0, 160),
-    body_text: body.bodyText || "",
-    body_html: body.bodyHtml ? sanitizeEmailHtml(body.bodyHtml) : "",
+    snippet: resolvedText.slice(0, 160),
+    body_text: resolvedText,
+    body_html: resolvedHtml ? sanitizeEmailHtml(resolvedHtml) : "",
     body_truncated: 0,
     read: 1,
     starred: 0,
@@ -283,86 +322,10 @@ messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", 
   });
 
   return c.json({ id: messageId, threadId, status: "sent" }, 201);
-});
+}
 
-// Alias for sending emails via /emails endpoint
-messagesRouter.post("/:mailboxId/emails", requirePermission("mailboxes:send", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
-  const db = c.get("db");
-  const mailboxId = c.req.param("mailboxId")!;
-  const rawBody = await c.req.json();
-  const body = SendEmailSchema.parse({
-    to: rawBody.to,
-    cc: rawBody.cc,
-    bcc: rawBody.bcc,
-    subject: rawBody.subject || "(no subject)",
-    bodyText: rawBody.body || rawBody.bodyText || "",
-    bodyHtml: rawBody.bodyHtml || (rawBody.body ? `<p>${rawBody.body}</p>` : undefined),
-    attachments: rawBody.attachments,
-  });
-
-  const mailbox = await db.getMailboxById(mailboxId);
-  if (!mailbox) return c.json({ error: "Mailbox not found", code: "NOT_FOUND" }, 404);
-
-  const messageId = crypto.randomUUID();
-  const threadId = rawBody.threadId || rawBody.thread_id || messageId;
-  const now = new Date().toISOString();
-  const fromAddress = mailbox.email;
-  const fromName = rawBody.fromName || mailbox.name;
-
-  let sentFolder = await db.getFolderBySlug(mailbox.id, "sent");
-  if (!sentFolder) {
-    const fldId = `fld_sent_${mailbox.id}`;
-    await db.createFolder({ id: fldId, mailbox_id: mailbox.id, name: "Sent", slug: "sent", is_system: 1, created_at: now });
-    sentFolder = { id: fldId, mailbox_id: mailbox.id, name: "Sent", slug: "sent", is_system: 1, created_at: now };
-  }
-
-  await db.upsertThread({
-    id: threadId,
-    mailbox_id: mailbox.id,
-    subject: body.subject,
-    snippet: (body.bodyText || "").slice(0, 160),
-    last_message_at: now,
-    message_count: 1,
-    is_read: 1,
-    is_starred: 0,
-    is_archived: 0,
-    labels_json: "[]",
-    created_at: now,
-    updated_at: now,
-  });
-
-  await db.createMessage({
-    id: messageId,
-    mailbox_id: mailbox.id,
-    thread_id: threadId,
-    folder_id: sentFolder.id,
-    alias_id: null,
-    message_id_header: `<${messageId}@${fromAddress.split("@")[1]}>`,
-    in_reply_to: null,
-    email_references_json: "[]",
-    sender: fromAddress,
-    sender_name: fromName,
-    recipient: Array.isArray(body.to) ? body.to.join(", ") : body.to,
-    cc: body.cc ? (Array.isArray(body.cc) ? body.cc.join(", ") : body.cc) : null,
-    bcc: body.bcc ? (Array.isArray(body.bcc) ? body.bcc.join(", ") : body.bcc) : null,
-    subject: body.subject,
-    snippet: (body.bodyText || "").slice(0, 160),
-    body_text: body.bodyText || "",
-    body_html: body.bodyHtml ? sanitizeEmailHtml(body.bodyHtml) : "",
-    body_truncated: 0,
-    read: 1,
-    starred: 0,
-    archived: 0,
-    snoozed_until: null,
-    dev_notification_type: null,
-    dev_metadata_json: "{}",
-    raw_headers_json: "[]",
-    date: now,
-    created_at: now,
-  });
-
-  return c.json({ id: messageId, threadId, status: "sent" }, 201);
-});
+messagesRouter.post("/:mailboxId/messages", requirePermission("mailboxes:send", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), (c) => processAndSendEmail(c));
+messagesRouter.post("/:mailboxId/emails", requirePermission("mailboxes:send", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), (c) => processAndSendEmail(c));
 
 // Update Message / Email (supports both PUT and PATCH)
 const updateMessageHandler = async (c: any) => {
@@ -454,13 +417,18 @@ messagesRouter.post("/:mailboxId/drafts", requirePermission("mailboxes:read", (c
   return c.json({ draft_id: draftId });
 });
 
-// Reply & Forward
+// Reply & Forward (Real outbound delivery + thread continuity)
 messagesRouter.post("/:mailboxId/emails/:id/reply", requirePermission("mailboxes:send", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
-  return c.json({ ok: true, status: "replied" });
+  const db = c.get("db");
+  const orig = await db.getMessageById(c.req.param("id")!);
+  return processAndSendEmail(c, {
+    overrideThreadId: orig?.thread_id || undefined,
+    overrideInReplyTo: orig?.message_id_header || orig?.id,
+  });
 });
 
 messagesRouter.post("/:mailboxId/emails/:id/forward", requirePermission("mailboxes:send", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
-  return c.json({ ok: true, status: "forwarded" });
+  return processAndSendEmail(c);
 });
 
 // Download Attachment from KV (supports both /messages and /emails paths)
