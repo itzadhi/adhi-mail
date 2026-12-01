@@ -66,6 +66,9 @@
   - Completed Compose (`ComposePanel.tsx`, `RichTextEditor.tsx`, `useComposeForm.ts`, `workers/api/routes/messages.ts`): full rich-text toolbar (headings, alignment, code, highlight, inline image upload), file attachments (<=5MB in KV + drag-and-drop), alias sender selection, and real outbound delivery for Send, Reply, and Forward.
   - Integrated Workers AI (`workers/api/routes/ai.ts`, `EmailAiInsights.tsx`, `ComposePanel.tsx`, toggleable `AgentSidebar` drawer) for 1-click thread summarization, smart replies, and inline AI draft writing/polishing.
   - Live deployed to `mail.itzadhi.in` (Version `1d400a8d-5fde-4179-a41f-c7bea18dd704`).
+- **Batch 13: Branded API Docs Styling**
+  - Updated `/api/docs` (`workers/api/openapi.ts`) with the Adhi Mail looping video background (`/media/bg-1080p.webm`, `/media/bg-poster.webp`), translucent glassmorphic Scalar CSS theme, and workspace top navigation bar.
+  - Live deployed to `mail.itzadhi.in` (Version `6cf52d6f-3352-4dd3-b6f9-7d43fb1f7f5c`).
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.
