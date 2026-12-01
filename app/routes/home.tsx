@@ -10,7 +10,6 @@ import {
 import {
   ArrowRightIcon,
   AtIcon,
-  BookOpenIcon,
   CopyIcon,
   EnvelopeIcon,
   KeyIcon,
@@ -19,7 +18,6 @@ import {
   PlusIcon,
   ShieldCheckIcon,
   SignOutIcon,
-  TerminalWindowIcon,
   TrashIcon,
   TrayIcon,
   UsersIcon,
@@ -44,7 +42,7 @@ import {
 import api from "~/services/api";
 
 export function meta() {
-  return [{ title: "Workspace · Adhi Mail" }];
+  return [{ title: "Adhi Mail" }];
 }
 
 type ConsoleTab = "mailboxes" | "aliases" | "rules" | "webhooks" | "keys" | "team" | "audit";
@@ -191,7 +189,7 @@ export default function HomeRoute() {
     { id: "rules", label: "Rules", icon: <LightningIcon size={15} />, visible: canManageMail },
     { id: "webhooks", label: "Webhooks", icon: <WebhooksLogoIcon size={15} />, visible: isElevated },
     { id: "keys", label: "API Keys", icon: <KeyIcon size={15} />, visible: canManageMail },
-    { id: "team", label: "Team & RBAC", icon: <UsersIcon size={15} />, visible: isElevated },
+    { id: "team", label: "Team & Access", icon: <UsersIcon size={15} />, visible: isElevated },
     { id: "audit", label: "Audit Log", icon: <ShieldCheckIcon size={15} />, visible: isElevated },
   ];
 
@@ -199,28 +197,23 @@ export default function HomeRoute() {
 
   return (
     <div className="relative adhi-wash min-h-screen text-zinc-100 overflow-x-hidden">
-      <BackgroundVideo variant="app" />
+      <BackgroundVideo />
       <CommandPalette />
 
       {/* Top Navigation Shell */}
-      <header className="relative z-10 border-b border-white/10 bg-zinc-950/75 backdrop-blur-xl sticky top-0">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header className="relative z-10 border-b border-white/15 bg-zinc-950/70 backdrop-blur-xl sticky top-0">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/adhi-logo.png"
               alt="Adhi Mail"
-              className="h-9 w-9 rounded-xl object-cover ring-1 ring-white/15 shrink-0"
+              className="h-9 w-9 rounded-xl object-cover ring-1 ring-white/20 shrink-0"
             />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold tracking-tight text-white">Adhi Mail</span>
-                <span className="hidden sm:inline-block rounded-md bg-white/5 border border-white/10 px-2 py-0.5 text-[11px] font-mono text-zinc-300">
-                  {domains[0] || "itzadhi.in"}
-                </span>
-              </div>
-              <div className="text-[11px] text-zinc-400 truncate hidden sm:block">
-                Cloudflare Workers · D1 + KV Edge Platform
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="font-semibold tracking-tight text-white text-base">Adhi Mail</span>
+              <span className="hidden sm:inline-block rounded-md bg-white/10 border border-white/15 px-2 py-0.5 text-[11px] font-mono text-zinc-200">
+                {domains[0] || "itzadhi.in"}
+              </span>
             </div>
           </div>
 
@@ -228,30 +221,20 @@ export default function HomeRoute() {
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent("adhi:open-palette"))}
-              className="hidden md:inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-3 py-1.5 text-xs text-zinc-300 transition-colors cursor-pointer"
+              className="hidden md:inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs text-white transition-colors cursor-pointer"
             >
-              <MagnifyingGlassIcon size={14} className="text-zinc-400" />
-              <span>Command Palette</span>
-              <kbd className="rounded bg-white/5 border border-white/10 px-1.5 py-0.5 text-[10px] font-mono text-zinc-400">
+              <MagnifyingGlassIcon size={14} className="text-zinc-200" />
+              <span>Quick Jump</span>
+              <kbd className="rounded bg-black/40 border border-white/15 px-1.5 py-0.5 text-[10px] font-mono text-zinc-200">
                 ⌘K
               </kbd>
             </button>
 
-            <a
-              href="/api/docs"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-3 py-1.5 text-xs text-zinc-300 no-underline transition-colors"
-            >
-              <BookOpenIcon size={14} className="text-violet-400" />
-              <span>API Docs</span>
-            </a>
-
             {currentUser && (
-              <div className="hidden lg:flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs">
+              <div className="hidden sm:flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span className="font-mono text-zinc-200">{currentUser.username}</span>
-                <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-mono uppercase text-violet-200">
+                <span className="font-mono text-white">{currentUser.username}</span>
+                <span className="rounded bg-violet-500/30 border border-violet-400/40 px-1.5 py-0.5 text-[10px] font-mono uppercase text-white">
                   {currentUser.role}
                 </span>
               </div>
@@ -268,8 +251,8 @@ export default function HomeRoute() {
           </div>
         </div>
 
-        {/* Sub-navigation tabs */}
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-white/[0.06]">
+        {/* Workspace Navigation Tabs */}
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-white/10">
           {tabs
             .filter((t) => t.visible)
             .map((tab) => {
@@ -284,10 +267,10 @@ export default function HomeRoute() {
                   className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
                     isActive
                       ? "border-violet-400 text-white"
-                      : "border-transparent text-zinc-400 hover:text-zinc-200"
+                      : "border-transparent text-zinc-300 hover:text-white"
                   }`}
                 >
-                  <span className={isActive ? "text-violet-400" : "text-zinc-500"}>{tab.icon}</span>
+                  <span className={isActive ? "text-violet-300" : "text-zinc-400"}>{tab.icon}</span>
                   <span>{tab.label}</span>
                 </button>
               );
@@ -296,7 +279,7 @@ export default function HomeRoute() {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 py-8">
+      <main className="relative z-10 mx-auto max-w-5xl px-4 sm:px-6 py-8">
         {isLoading ? (
           <div className="flex justify-center py-24">
             <Loader size="lg" />
@@ -310,19 +293,16 @@ export default function HomeRoute() {
         ) : activeTab === "keys" ? (
           <ApiKeysTab />
         ) : activeTab === "team" ? (
-          <TeamTab />
+          <TeamTab mailboxes={mailboxes} />
         ) : activeTab === "audit" ? (
           <AuditTab />
         ) : (
           <div className="space-y-6">
-            {/* Hero & Telemetry Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-white">
-                  Developer Mail Workspace
-                </h1>
-                <p className="text-sm text-zinc-400 mt-1">
-                  Open an inbox for keyboard-first triage, CI/CD parsing, and real-time threads.
+                <h1 className="text-2xl font-semibold tracking-tight text-white">Mailboxes</h1>
+                <p className="text-sm text-zinc-200 mt-1">
+                  Select a mailbox to open your inbox, threads, and filters.
                 </p>
               </div>
               {!isConfigured && isElevated && (
@@ -336,43 +316,12 @@ export default function HomeRoute() {
               )}
             </div>
 
-            {/* Infrastructure Status Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="adhi-panel rounded-xl p-4">
-                <div className="text-[11px] font-mono uppercase text-zinc-400">Mailboxes</div>
-                <div className="text-2xl font-semibold text-white mt-1 font-mono">
-                  {accounts.length}
-                </div>
-                <div className="text-xs text-zinc-500 mt-0.5">Active workspaces</div>
-              </div>
-              <div className="adhi-panel rounded-xl p-4">
-                <div className="text-[11px] font-mono uppercase text-zinc-400">Routing Domain</div>
-                <div className="text-lg font-semibold text-white mt-1 font-mono truncate">
-                  {domains[0] || "itzadhi.in"}
-                </div>
-                <div className="text-xs text-emerald-400 mt-0.5">Edge Email Routing</div>
-              </div>
-              <div className="adhi-panel rounded-xl p-4">
-                <div className="text-[11px] font-mono uppercase text-zinc-400">Storage Engine</div>
-                <div className="text-lg font-semibold text-white mt-1 font-mono">D1 + KV</div>
-                <div className="text-xs text-zinc-500 mt-0.5">Zero-R2 · FTS5 Indexed</div>
-              </div>
-              <div className="adhi-panel rounded-xl p-4">
-                <div className="text-[11px] font-mono uppercase text-zinc-400">Access Policy</div>
-                <div className="text-lg font-semibold text-white mt-1 font-mono">
-                  {currentUser?.role?.toUpperCase() || "OWNER"}
-                </div>
-                <div className="text-xs text-zinc-500 mt-0.5">Default-deny RBAC</div>
-              </div>
-            </div>
-
-            {/* Mailboxes Grid */}
             {accounts.length > 0 ? (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2">
                 {accounts.map((account) => (
                   <div
                     key={account.id}
-                    className="adhi-panel group rounded-2xl p-5 flex items-center justify-between gap-4 hover:border-violet-500/40 transition-colors"
+                    className="adhi-panel group rounded-2xl p-5 flex items-center justify-between gap-4 hover:border-violet-400/50 transition-colors"
                   >
                     <RouterLink
                       to={`/mailbox/${encodeURIComponent(account.id)}/emails/inbox`}
@@ -380,15 +329,10 @@ export default function HomeRoute() {
                     >
                       <MailboxAvatar mailbox={account} editable />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-base font-semibold text-white truncate">
-                            {account.name}
-                          </span>
-                          <span className="rounded bg-emerald-500/15 border border-emerald-500/25 px-1.5 py-0.5 text-[10px] font-mono text-emerald-300">
-                            READY
-                          </span>
+                        <div className="text-base font-semibold text-white truncate">
+                          {account.name}
                         </div>
-                        <div className="text-xs font-mono text-zinc-400 truncate mt-0.5">
+                        <div className="text-xs font-mono text-zinc-300 truncate mt-0.5">
                           {account.email}
                         </div>
                       </div>
@@ -401,7 +345,7 @@ export default function HomeRoute() {
                           void navigator.clipboard?.writeText(account.email);
                           toastManager.add({ title: `Copied ${account.email}` });
                         }}
-                        className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                        className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
                         aria-label="Copy mailbox address"
                       >
                         <CopyIcon size={15} />
@@ -414,7 +358,7 @@ export default function HomeRoute() {
                             setMailboxToDelete({ id: account.id, email: account.email });
                             setIsDeleteOpen(true);
                           }}
-                          className="p-2 rounded-lg text-zinc-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                          className="p-2 rounded-lg text-zinc-300 hover:text-red-300 hover:bg-red-500/20 transition-colors cursor-pointer"
                           aria-label={`Delete mailbox ${account.email}`}
                         >
                           <TrashIcon size={15} />
@@ -423,7 +367,7 @@ export default function HomeRoute() {
 
                       <RouterLink
                         to={`/mailbox/${encodeURIComponent(account.id)}/emails/inbox`}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 px-3 py-1.5 text-xs font-medium text-white no-underline transition-colors ml-1"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 px-3.5 py-2 text-xs font-medium text-white no-underline transition-colors ml-1"
                       >
                         <span>Open</span>
                         <ArrowRightIcon size={13} />
@@ -434,10 +378,12 @@ export default function HomeRoute() {
               </div>
             ) : (
               <div className="adhi-panel rounded-2xl py-16 px-6 text-center">
-                <EnvelopeIcon size={44} weight="thin" className="text-zinc-500 mx-auto mb-3" />
-                <h3 className="text-base font-semibold text-white mb-1">No mailboxes yet</h3>
-                <p className="text-sm text-zinc-400 max-w-sm mx-auto mb-5">
-                  Create your first developer mailbox to start triaging emails, CI alerts, and OTPs.
+                <EnvelopeIcon size={44} weight="thin" className="text-zinc-300 mx-auto mb-3" />
+                <h3 className="text-base font-semibold text-white mb-1">No mailboxes assigned</h3>
+                <p className="text-sm text-zinc-300 max-w-sm mx-auto mb-5">
+                  {isElevated
+                    ? "Create your first mailbox to start sending and receiving mail."
+                    : "Ask your workspace Owner or Admin to assign a mailbox to your account."}
                 </p>
                 {!isConfigured && isElevated && (
                   <Button
@@ -450,35 +396,6 @@ export default function HomeRoute() {
                 )}
               </div>
             )}
-
-            {/* Quick CLI & API Snippets */}
-            <div className="adhi-panel rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <TerminalWindowIcon size={20} className="text-violet-400 shrink-0 mt-0.5" />
-                <div>
-                  <div className="text-sm font-semibold text-white">Adhi Mail CLI &amp; API</div>
-                  <div className="text-xs text-zinc-400 mt-0.5">
-                    Stream live mail, run collection tests, and verify RBAC permissions directly from
-                    your terminal.
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 font-mono text-xs text-zinc-200 shrink-0">
-                <span className="text-zinc-500">$</span>
-                <span>npx adhimail search &quot;OTP&quot;</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText('npx adhimail search "OTP"');
-                    toastManager.add({ title: "Copied CLI command" });
-                  }}
-                  className="text-zinc-400 hover:text-white ml-2 cursor-pointer"
-                  aria-label="Copy CLI command"
-                >
-                  <CopyIcon size={14} />
-                </button>
-              </div>
-            </div>
           </div>
         )}
       </main>
@@ -486,7 +403,9 @@ export default function HomeRoute() {
       {/* Create Mailbox Dialog */}
       <Dialog.Root open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <Dialog size="sm" className="p-6">
-          <Dialog.Title className="text-base font-semibold mb-4">Create New Mailbox</Dialog.Title>
+          <Dialog.Title className="text-base font-semibold text-white mb-4">
+            Create New Mailbox
+          </Dialog.Title>
           <form onSubmit={handleCreate} className="space-y-4">
             {createError && (
               <Text variant="error" size="sm">
@@ -494,7 +413,7 @@ export default function HomeRoute() {
               </Text>
             )}
             <div>
-              <span className="text-xs font-medium text-zinc-300 mb-1.5 block">Email Address</span>
+              <span className="text-xs font-medium text-zinc-200 mb-1.5 block">Email Address</span>
               <div className="flex items-center gap-2">
                 <div className="flex-1">
                   <Input
@@ -506,7 +425,7 @@ export default function HomeRoute() {
                     required
                   />
                 </div>
-                <span className="text-sm text-zinc-400">@</span>
+                <span className="text-sm text-zinc-300">@</span>
                 {domains.length > 1 ? (
                   <div className="flex-1">
                     <Select
@@ -524,7 +443,7 @@ export default function HomeRoute() {
                     </Select>
                   </div>
                 ) : (
-                  <span className="text-sm font-mono text-zinc-300">
+                  <span className="text-sm font-mono text-zinc-200">
                     {selectedDomain || "itzadhi.in"}
                   </span>
                 )}
@@ -568,8 +487,10 @@ export default function HomeRoute() {
         }}
       >
         <Dialog size="sm" className="p-6">
-          <Dialog.Title className="text-base font-semibold mb-2">Delete Mailbox</Dialog.Title>
-          <Dialog.Description className="text-zinc-400 text-sm mb-5">
+          <Dialog.Title className="text-base font-semibold text-white mb-2">
+            Delete Mailbox
+          </Dialog.Title>
+          <Dialog.Description className="text-zinc-300 text-sm mb-5">
             Are you sure you want to delete{" "}
             <strong className="text-white">{mailboxToDelete?.email}</strong>? This removes all
             associated threads and rules.

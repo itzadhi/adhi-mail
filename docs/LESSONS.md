@@ -39,3 +39,8 @@
 - **Bug / Failure:** Frontend UI components failed to display folders, emails, and unread counts due to payload wrapper and casing discrepancies.
 - **Root Cause:** REST API returned `{ messages: [] }` and `{ results: [] }` with snake_case keys, whereas SPA React Query hooks expected `Folder[]` with `unreadCount` and `{ emails: [] }` with camelCase fields.
 - **Preventive Rule:** Dual-case serialize REST payloads (providing both snake_case and camelCase) and design frontend service adapters to handle both bare arrays and object-wrapped payloads gracefully.
+
+### 9. Rust WASM `Box<[u8]>` Allocator & Multi-User Invite Routing
+- **Bug / Failure:** (a) Calling `Vec::from_raw_parts(ptr, 0, len)` on packed Rust `String` caused `RuntimeError: unreachable` in WASM when `capacity > len`. (b) Invited users hit `401` on `invite/accept` and `403` on mailboxes because `authMiddleware` guarded `/v1/users/*` and never populated `assignedMailboxes` from D1.
+- **Root Cause:** (a) Rust `format!()` allocates extra vector capacity beyond `len`. (b) Public invite routes lacked an auth exemption and `mailbox_members` query was omitted from session context hydration.
+- **Preventive Rule:** Always convert Rust WASM string buffers via `into_boxed_slice()` / `Box::from_raw` so pointer length equals exact allocation size, and always hydrate resource-level ACLs (`mailbox_members`) during auth middleware.

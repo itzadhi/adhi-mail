@@ -19,6 +19,7 @@ import { webhooksRouter } from "./routes/webhooks";
 import { keysRouter } from "./routes/keys";
 import { auditRouter } from "./routes/audit";
 import { openapiRouter } from "./openapi";
+import { rustConfig, rustHealth, rustRouteDispatch } from "../rust/bridge";
 
 export const api = new Hono<ApiContext>();
 
@@ -40,22 +41,27 @@ api.use(
   })
 );
 
-// 2. Security Headers & Rate Limiting
+// 2. Security Headers, Rust WASM Route Telemetry, & Rate Limiting
 api.use("*", securityHeadersMiddleware);
+api.use("*", async (c, next) => {
+  const dispatch = rustRouteDispatch(c.req.method, c.req.path);
+  c.header("X-Adhi-Runtime", dispatch.runtime);
+  c.header("X-Adhi-Route", dispatch.target);
+  await next();
+});
 api.use("*", rateLimitMiddleware);
 
 // 3. OpenAPI Documentation
 api.route("/docs", openapiRouter);
 
-// 3.5. System Config & Health Routes (/api/v1/config, /api/v1/health)
-api.get("/v1/health", (c) => c.json({ status: "ok", version: "1.0.0" }));
-api.get("/health", (c) => c.json({ status: "ok", version: "1.0.0" }));
+// 3.5. Rust-powered System Config & Health Routes (/api/v1/config, /api/v1/health)
+api.get("/v1/health", (c) => c.json(rustHealth()));
+api.get("/health", (c) => c.json(rustHealth()));
 
 const handleConfig = (c: any) => {
-  const domainsRaw = c.env.DOMAINS || "itzadhi.in";
-  const domains = domainsRaw.split(",").map((d: string) => d.trim()).filter(Boolean);
+  const cfg = rustConfig(c.env.DOMAINS || "itzadhi.in");
   const emailAddresses = c.env.EMAIL_ADDRESSES ?? [];
-  return c.json({ domains, emailAddresses });
+  return c.json({ ...cfg, emailAddresses });
 };
 api.get("/v1/config", handleConfig);
 api.get("/config", handleConfig);
@@ -72,7 +78,10 @@ api.use("/auth/api-keys", authMiddleware);
 api.route("/auth/api-keys", keysRouter);
 
 // 5. Authenticated Protected Sub-routers
-api.use("/v1/users/*", authMiddleware);
+// Note: /v1/users/invite/preview and /v1/users/invite/accept must remain public for unauthenticated invitees
+api.use("/v1/users", authMiddleware);
+api.use("/v1/users/invite", authMiddleware);
+api.use("/v1/users/:id/*", authMiddleware);
 api.route("/v1/users", usersRouter);
 
 api.use("/v1/mailboxes/*", authMiddleware);

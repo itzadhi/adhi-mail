@@ -53,6 +53,12 @@
   - Upgraded `login.tsx`, `CommandPalette.tsx` (context-aware mailbox/workspace navigation), `Sidebar.tsx`, `Header.tsx` (`/` search shortcut), and `email-list.tsx` (`j`/`k`/`c`/`r`/`s` keyboard navigation + dev notification badges).
   - Added `DevNotificationBar` (`app/components/DevNotificationBar.tsx`) for 1-click OTP / magic link copying, PR/CI status badges, and stack trace inspection.
   - Added `authMiddleware` to `/api/v1/auth/me` so UI loads active user role dynamically.
+- **Batch 11: Rust WASM API, Unified Video Background, Contrast & Multi-User Access**
+  - Built pure-Rust `wasm32-unknown-unknown` API core (`rust-api/` -> `workers/rust/adhi_mail_api.wasm`, 47 KB) handling route dispatch, RBAC policy enforcement, health/config endpoints, SHA-256, and dev-notification parsing (`X-Adhi-Runtime: rust-wasm`).
+  - Unified crisp login `<BackgroundVideo />` across all pages (`login`, `home`, `mailbox`, `invite`), removed AI right sidebar, API docs clutter, and extra telemetry cards.
+  - Fixed high-contrast dark theme tokens across Kumo controls, `<select>/<option>` dropdowns, dialogs, and sandboxed `EmailIframe`.
+  - Fixed multi-user access: loaded `mailbox_members` permissions in `authMiddleware`, exempted `/api/v1/users/invite/preview` & `/invite/accept` from auth, added `/invite` frontend route (`app/routes/invite.tsx`), direct `POST /api/v1/users`, `PUT /api/v1/users/:id/mailboxes`, and `AUTH_ALLOWED_EMAILS` auto-provisioning.
+  - Live deployed to `mail.itzadhi.in` (Version `30e97722-78ea-423e-9ea6-23cf2863dbf6`).
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.

@@ -83,6 +83,7 @@ export interface WorkspaceUser {
 	role: "owner" | "admin" | "member" | "viewer" | "api_only";
 	status: "active" | "suspended" | "revoked";
 	isPermanentOwner?: boolean;
+	assignedMailboxes?: { mailboxId: string; permission: string }[];
 	created_at?: string;
 }
 

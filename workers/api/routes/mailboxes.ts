@@ -80,6 +80,15 @@ mailboxesRouter.post("/", requirePermission("mailboxes:create"), async (c) => {
     });
   }
 
+  // Grant creator admin membership on the mailbox
+  await c.env.DB.prepare(
+    `INSERT INTO mailbox_members (id, mailbox_id, user_id, permission, created_at)
+     VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT(mailbox_id, user_id) DO NOTHING`
+  )
+    .bind(crypto.randomUUID(), mailboxId, currentUser.id, "admin", now)
+    .run();
+
   await db.recordAudit({
     id: crypto.randomUUID(),
     user_id: currentUser.id,

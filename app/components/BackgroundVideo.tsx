@@ -6,7 +6,7 @@ interface BackgroundVideoProps {
   className?: string;
 }
 
-export function BackgroundVideo({ variant = "landing", className = "" }: BackgroundVideoProps) {
+export function BackgroundVideo({ className = "" }: BackgroundVideoProps) {
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   useEffect(() => {
@@ -21,18 +21,12 @@ export function BackgroundVideo({ variant = "landing", className = "" }: Backgro
     return () => mediaQuery.removeEventListener("change", handler);
   }, []);
 
-  const isApp = variant === "app";
-
   return (
     <div
-      className={`fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#07070a] ${className}`}
+      className={`fixed inset-0 pointer-events-none z-0 overflow-hidden bg-[#060609] ${className}`}
       aria-hidden="true"
     >
-      <div
-        className={`w-full h-full transition-all duration-700 ${
-          isApp ? "opacity-35 blur-2xl scale-105" : "opacity-65 scale-[1.01]"
-        }`}
-      >
+      <div className="w-full h-full opacity-75">
         {prefersReducedMotion ? (
           <img
             src="/media/bg-poster.webp"
@@ -46,7 +40,8 @@ export function BackgroundVideo({ variant = "landing", className = "" }: Backgro
             loop
             muted
             playsInline
-            preload={isApp ? "metadata" : "auto"}
+            autoFocus={false}
+            preload="auto"
             poster="/media/bg-poster.webp"
             className="w-full h-full object-cover object-center"
           >
@@ -58,22 +53,8 @@ export function BackgroundVideo({ variant = "landing", className = "" }: Backgro
         )}
       </div>
 
-      {/* Subtle grid + dark contrast vignette for AA accessibility */}
-      <div
-        className={`absolute inset-0 ${
-          isApp
-            ? "bg-gradient-to-br from-zinc-950/85 via-zinc-950/75 to-zinc-950/90"
-            : "bg-gradient-to-t from-zinc-950/95 via-zinc-950/55 to-zinc-950/80"
-        }`}
-      />
-      <div
-        className="absolute inset-0 opacity-[0.03]"
-        style={{
-          backgroundImage:
-            "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
-          backgroundSize: "48px 48px",
-        }}
-      />
+      {/* Balanced contrast vignette across all pages for crisp AA/AAA text readability */}
+      <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/65 via-zinc-950/35 to-zinc-950/75" />
     </div>
   );
 }

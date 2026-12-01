@@ -19,16 +19,30 @@ const VerifyOtpSchema = z.object({
 
 const OTP_TTL_SECONDS = 600; // 10 minutes
 
+function isAllowedEmailEnv(allowedRaw: string | undefined, email: string): boolean {
+  if (!allowedRaw) return false;
+  const list = allowedRaw
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes("*") || list.includes(email.toLowerCase());
+}
+
 authRouter.post("/request-otp", async (c) => {
   const body = RequestOtpSchema.parse(await c.req.json());
   const email = body.email.toLowerCase().trim();
   const db = c.get("db");
 
-  // Check if user exists or is allowed
+  // Check if user exists, is owner, or is explicitly listed in AUTH_ALLOWED_EMAILS
   const user = await db.getUserByEmail(email);
   const isOwner = email === PERMANENT_OWNER_EMAIL;
+  const isAllowlisted = isAllowedEmailEnv(c.env.AUTH_ALLOWED_EMAILS, email);
 
-  if (!user && !isOwner) {
+  if (user && user.status !== "active") {
+    return c.json({ error: "Account suspended or revoked.", code: "ACCOUNT_INACTIVE" }, 403);
+  }
+
+  if (!user && !isOwner && !isAllowlisted) {
     return c.json({ error: "Access denied. Invitation required.", code: "INVITE_REQUIRED" }, 403);
   }
 
@@ -88,21 +102,36 @@ authRouter.post("/verify-otp", async (c) => {
   }
 
   let user = await db.getUserByEmail(email);
-  if (!user && email === PERMANENT_OWNER_EMAIL) {
-    // Seed permanent owner record if not present
+  if (!user && (email === PERMANENT_OWNER_EMAIL || isAllowedEmailEnv(c.env.AUTH_ALLOWED_EMAILS, email))) {
+    // Seed permanent owner or allowlisted member if not yet in users table
     const now = new Date().toISOString();
+    const isOwner = email === PERMANENT_OWNER_EMAIL;
+    const localPart = email.split("@")[0].replace(/[^a-z0-9._-]/gi, "").toLowerCase() || "user";
     user = {
-      id: "usr_owner_itzadhi206",
-      email: PERMANENT_OWNER_EMAIL,
-      username: PERMANENT_OWNER_USERNAME,
-      display_name: "Adhi (Owner)",
+      id: isOwner ? "usr_owner_itzadhi206" : `usr_${crypto.randomUUID().slice(0, 12)}`,
+      email,
+      username: isOwner ? PERMANENT_OWNER_USERNAME : localPart,
+      display_name: isOwner ? "Adhi (Owner)" : localPart,
       avatar_url: "/adhi-logo.png",
-      role: "owner",
+      role: isOwner ? "owner" : "member",
       status: "active",
       created_at: now,
       updated_at: now,
     };
     await db.createUser(user);
+
+    if (!isOwner) {
+      const mailboxes = await db.listMailboxes();
+      for (const mb of mailboxes) {
+        await c.env.DB.prepare(
+          `INSERT INTO mailbox_members (id, mailbox_id, user_id, permission, created_at)
+           VALUES (?1, ?2, ?3, ?4, ?5)
+           ON CONFLICT(mailbox_id, user_id) DO NOTHING`
+        )
+          .bind(crypto.randomUUID(), mb.id, user.id, "read_write", now)
+          .run();
+      }
+    }
   }
 
   if (!user || user.status !== "active") {

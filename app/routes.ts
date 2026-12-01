@@ -10,6 +10,7 @@ import {
 
 export default [
 	route("login", "routes/login.tsx"),
+	route("invite", "routes/invite.tsx"),
 	index("routes/home.tsx"),
 	route("mailbox/:mailboxId", "routes/mailbox.tsx", [
 		index("routes/mailbox-index.tsx"),

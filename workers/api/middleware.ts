@@ -11,6 +11,7 @@ import {
   PERMANENT_OWNER_USERNAME,
 } from "../auth/roles";
 import { authorize, type ResourceTarget, PolicyViolationError } from "../auth/policy";
+import { rustAuthorize } from "../rust/bridge";
 
 const AUTH_COOKIE = "adhi_session";
 
@@ -173,6 +174,29 @@ export async function authMiddleware(c: Context<ApiContext>, next: Next) {
     return c.json({ error: "Authentication required", code: "UNAUTHORIZED" }, 401);
   }
 
+  // 5. Load mailbox-level permissions (Workspace > Mailbox > Alias hierarchy)
+  if (!userContext.isPermanentOwner && userContext.role !== "owner") {
+    try {
+      const perms = await c.env.DB.prepare(
+        "SELECT mailbox_id, permission FROM mailbox_members WHERE user_id = ?1"
+      )
+        .bind(userContext.id)
+        .all<{ mailbox_id: string; permission: string }>();
+
+      const map = new Map<string, "admin" | "read_write" | "read_only" | "deny">();
+      for (const row of perms.results || []) {
+        const perm =
+          row.permission === "allow"
+            ? "read_write"
+            : (row.permission as "admin" | "read_write" | "read_only" | "deny");
+        map.set(row.mailbox_id, perm);
+      }
+      userContext.assignedMailboxes = map;
+    } catch {
+      userContext.assignedMailboxes = new Map();
+    }
+  }
+
   c.set("user", userContext);
   await next();
 }
@@ -186,6 +210,21 @@ export function requirePermission(action: Action, getTarget?: (c: Context<ApiCon
 
     const target = getTarget ? getTarget(c) : undefined;
     try {
+      const mbPerm = target?.mailboxId
+        ? (user.assignedMailboxes?.get(target.mailboxId) || "none")
+        : "";
+      const verdict = rustAuthorize({
+        role: user.role,
+        status: user.status,
+        isOwner: user.isPermanentOwner,
+        action,
+        mailboxPerm: mbPerm,
+        targetUserId: target?.type === "user" ? target.id : "",
+        scopes: user.apiKeyScopes,
+      });
+      if (!verdict.allowed) {
+        return c.json({ error: verdict.reason, code: "FORBIDDEN" }, 403);
+      }
       authorize(user, action, target);
     } catch (err) {
       if (err instanceof PolicyViolationError) {

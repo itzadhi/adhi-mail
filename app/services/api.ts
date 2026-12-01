@@ -261,8 +261,19 @@ const api = {
 		const res = await get<{ users: WorkspaceUser[] }>("/api/v1/users");
 		return res.users ?? [];
 	},
+	createUser: (data: {
+		email: string;
+		username: string;
+		displayName: string;
+		role: "admin" | "member" | "viewer" | "api_only";
+		mailboxIds?: string[];
+	}) => post<WorkspaceUser>("/api/v1/users", data),
 	inviteUser: (data: { email: string; role: "admin" | "member" | "viewer" | "api_only" }) =>
 		post<{ id: string; email: string; role: string; expiresAt: string; token: string; inviteUrl: string }>("/api/v1/users/invite", data),
+	updateUserMailboxes: (
+		id: string,
+		assignments: { mailboxId: string; permission: "admin" | "read_write" | "read_only" | "deny" }[],
+	) => put<{ ok: boolean }>(`/api/v1/users/${encodeURIComponent(id)}/mailboxes`, { assignments }),
 	updateUserRole: (id: string, role: "admin" | "member" | "viewer" | "api_only") =>
 		patch<{ message: string }>(`/api/v1/users/${encodeURIComponent(id)}/role`, { role }),
 	updateUserStatus: (id: string, status: "active" | "suspended" | "revoked") =>

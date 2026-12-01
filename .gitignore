@@ -19,4 +19,5 @@ skills-lock.json
 worker-configuration.d.ts
 assets/source/
 .playwright-cli/
+rust-api/target/
 
