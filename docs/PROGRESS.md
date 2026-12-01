@@ -74,6 +74,9 @@
   - Fixed `EmailAgent` and shared agent tools (`workers/agent/index.ts`, `workers/lib/tools.ts`, `workers/lib/ai.ts`) to query live D1 mailbox records (`Database(env.DB)`) instead of the legacy `MailboxDO` store and removed unsupported `@cf/moonshotai/kimi-k2.5` / `llama-4-scout` model references.
   - Replaced bare 6-digit regexes with context-aware OTP extraction across TypeScript (`workers/inbound/dev-notifications.ts`), Rust WASM (`rust-api/src/dev_parser.rs`), and message read endpoints (`workers/api/routes/messages.ts`) so non-OTP 6-digit numbers and CSS hex colors (`#123456`) never show an `OTP` badge.
   - Live deployed to `mail.itzadhi.in` (Version `e42b78fb-6bb8-4922-9500-c7abc2501f94`).
+- **Batch 15: D1 Foreign Key Insertion Order for Attachments & Drafts**
+  - Fixed `D1_ERROR: FOREIGN KEY constraint failed` when sending emails with attachments (`workers/api/routes/messages.ts`, `workers/inbound/pipeline.ts`) by ordering D1 inserts as `thread -> message -> attachments`.
+  - Fixed `POST /:mailboxId/drafts` and folder/move handlers to resolve `mailbox.id`, upsert `threads`, normalize `draft`/`drafts` folder slugs, and handle draft overwrites cleanly.
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.

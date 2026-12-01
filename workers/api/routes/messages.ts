@@ -53,16 +53,53 @@ const UpdateMessageSchema = z.object({
   folderId: z.string().optional(),
 });
 
+// Resolve a folder by slug or ID (auto-creates standard folders on first write)
+async function resolveMailboxFolder(
+  db: any,
+  d1: D1Database,
+  mailboxId: string,
+  slugOrId: string,
+  createIfMissing = false,
+) {
+  const normalized = slugOrId === "draft" ? "drafts" : slugOrId;
+  let folder =
+    (await db.getFolderBySlug(mailboxId, normalized)) ||
+    (normalized === "drafts" ? await db.getFolderBySlug(mailboxId, "draft") : null);
+  if (!folder) {
+    folder = await d1
+      .prepare("SELECT * FROM folders WHERE mailbox_id = ?1 AND (id = ?2 OR slug = ?2)")
+      .bind(mailboxId, slugOrId)
+      .first();
+  }
+  if (!folder && createIfMissing) {
+    const now = new Date().toISOString();
+    const fldId = `fld_${normalized}_${mailboxId}`;
+    const newFolder = {
+      id: fldId,
+      mailbox_id: mailboxId,
+      name: normalized.charAt(0).toUpperCase() + normalized.slice(1),
+      slug: normalized,
+      is_system: 1,
+      created_at: now,
+    };
+    await db.createFolder(newFolder);
+    return newFolder;
+  }
+  return folder;
+}
+
 // Handler for listing messages / emails
 const listMessagesHandler = async (c: any) => {
   const db = c.get("db");
-  const mailboxId = c.req.param("mailboxId")!;
+  const rawMailboxId = c.req.param("mailboxId")!;
+  const mailbox = await db.getMailboxById(rawMailboxId);
+  const mailboxId = mailbox?.id ?? rawMailboxId;
   const folderSlug = c.req.query("folder") || "inbox";
   const limit = Math.min(parseInt(c.req.query("limit") || "50", 10), 100);
   const page = c.req.query("page") ? parseInt(c.req.query("page"), 10) : 0;
   const offset = page > 0 ? (page - 1) * limit : parseInt(c.req.query("offset") || "0", 10);
 
-  const folder = await db.getFolderBySlug(mailboxId, folderSlug);
+  const folder = await resolveMailboxFolder(db, c.env.DB, mailboxId, folderSlug);
   const folderId = folder?.id;
 
   const messages = await db.listMessages(mailboxId, folderId, limit, offset);
@@ -126,8 +163,11 @@ messagesRouter.get("/:mailboxId/emails", requirePermission("mailboxes:read", (c)
 // Handler for getting a single message / email
 const getMessageHandler = async (c: any) => {
   const db = c.get("db");
+  const rawMailboxId = c.req.param("mailboxId")!;
+  const mailbox = await db.getMailboxById(rawMailboxId);
+  const resolvedMailboxId = mailbox?.id ?? rawMailboxId;
   const message = await db.getMessageById(c.req.param("id")!);
-  if (!message || message.mailbox_id !== c.req.param("mailboxId")) {
+  if (!message || (message.mailbox_id !== resolvedMailboxId && message.mailbox_id !== rawMailboxId)) {
     return c.json({ error: "Message not found", code: "NOT_FOUND" }, 404);
   }
 
@@ -230,8 +270,18 @@ async function processAndSendEmail(
     body.body ||
     (resolvedHtml ? resolvedHtml.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "");
 
-  // 1. Process outbound attachments (store <= 5MB in KV)
+  // 1. Prepare outbound attachments (KV + D1 rows saved AFTER thread & message exist)
   const outboundAttachments: any[] = [];
+  const pendingAttachments: {
+    attId: string;
+    filename: string;
+    mimetype: string;
+    binary: Uint8Array;
+    size: number;
+    disposition: "attachment" | "inline";
+    contentId: string | null;
+  }[] = [];
+
   if (body.attachments) {
     for (const att of body.attachments) {
       const attId = crypto.randomUUID();
@@ -241,22 +291,15 @@ async function processAndSendEmail(
       const binary = Uint8Array.from(atob(base64Clean), (ch) => ch.charCodeAt(0));
       const size = binary.byteLength;
 
-      if (size <= 5 * 1024 * 1024) {
-        const kvKey = `att:${attId}`;
-        await c.env.KV.put(kvKey, binary, { expirationTtl: 30 * 24 * 3600 });
-        await db.createAttachment({
-          id: attId,
-          message_id: messageId,
-          filename: att.filename,
-          mimetype: att.mimetype,
-          size,
-          content_id: att.contentId || null,
-          disposition: att.disposition,
-          storage_type: "kv",
-          kv_key: kvKey,
-          created_at: now,
-        });
-      }
+      pendingAttachments.push({
+        attId,
+        filename: att.filename,
+        mimetype: att.mimetype,
+        binary,
+        size,
+        disposition: att.disposition,
+        contentId: att.contentId || null,
+      });
 
       outboundAttachments.push({
         filename: att.filename,
@@ -287,13 +330,8 @@ async function processAndSendEmail(
     return c.json({ error: `Failed to deliver email: ${(err as Error).message}`, code: "DELIVERY_FAILED" }, 502);
   }
 
-  // 3. Save to Sent folder
-  let sentFolder = await db.getFolderBySlug(mailbox.id, "sent");
-  if (!sentFolder) {
-    const fldId = `fld_sent_${mailbox.id}`;
-    await db.createFolder({ id: fldId, mailbox_id: mailbox.id, name: "Sent", slug: "sent", is_system: 1, created_at: now });
-    sentFolder = { id: fldId, mailbox_id: mailbox.id, name: "Sent", slug: "sent", is_system: 1, created_at: now };
-  }
+  // 3. Save thread, message, and attachments in D1 foreign-key order (thread -> message -> attachments)
+  const sentFolder = await resolveMailboxFolder(db, c.env.DB, mailbox.id, "sent", true);
 
   await db.upsertThread({
     id: threadId,
@@ -340,6 +378,39 @@ async function processAndSendEmail(
     created_at: now,
   });
 
+  // Persist attachment binaries in KV and metadata in D1 now that messages(id) exists
+  for (const att of pendingAttachments) {
+    if (att.size <= 5 * 1024 * 1024) {
+      const kvKey = `att:${att.attId}`;
+      await c.env.KV.put(kvKey, att.binary, { expirationTtl: 30 * 24 * 3600 });
+      await db.createAttachment({
+        id: att.attId,
+        message_id: messageId,
+        filename: att.filename,
+        mimetype: att.mimetype,
+        size: att.size,
+        content_id: att.contentId,
+        disposition: att.disposition,
+        storage_type: "kv",
+        kv_key: kvKey,
+        created_at: now,
+      });
+    } else {
+      await db.createAttachment({
+        id: att.attId,
+        message_id: messageId,
+        filename: att.filename,
+        mimetype: att.mimetype,
+        size: att.size,
+        content_id: att.contentId,
+        disposition: att.disposition,
+        storage_type: "too_large",
+        kv_key: null,
+        created_at: now,
+      });
+    }
+  }
+
   return c.json({ id: messageId, threadId, status: "sent" }, 201);
 }
 
@@ -370,12 +441,16 @@ messagesRouter.put("/:mailboxId/emails/:id", requirePermission("mailboxes:read",
 // Move Email / Message
 const moveMessageHandler = async (c: any) => {
   const db = c.get("db");
+  const rawMailboxId = c.req.param("mailboxId")!;
+  const mailbox = await db.getMailboxById(rawMailboxId);
+  const mailboxId = mailbox?.id ?? rawMailboxId;
   const id = c.req.param("id")!;
   const body = (await c.req.json()) as { folderId?: string; folder_id?: string };
   const targetFolder = body.folderId || body.folder_id;
   if (!targetFolder) return c.json({ error: "folderId required" }, 400);
 
-  await db.updateMessage(id, { folder_id: targetFolder });
+  const resolvedFolder = await resolveMailboxFolder(db, c.env.DB, mailboxId, targetFolder, true);
+  await db.updateMessage(id, { folder_id: resolvedFolder.id });
   return c.json({ ok: true, status: "moved" });
 };
 
@@ -397,30 +472,60 @@ messagesRouter.delete("/:mailboxId/emails/:id", requirePermission("mailboxes:del
 // Drafts
 messagesRouter.post("/:mailboxId/drafts", requirePermission("mailboxes:read", (c) => ({ type: "mailbox", mailboxId: c.req.param("mailboxId")! })), async (c) => {
   const db = c.get("db");
-  const mailboxId = c.req.param("mailboxId")!;
+  const rawMailboxId = c.req.param("mailboxId")!;
+  const mailbox = await db.getMailboxById(rawMailboxId);
+  if (!mailbox) return c.json({ error: "Mailbox not found", code: "NOT_FOUND" }, 404);
+
   const body = (await c.req.json()) as any;
-  const draftFolder = await db.getFolderBySlug(mailboxId, "drafts");
+  const draftFolder = await resolveMailboxFolder(db, c.env.DB, mailbox.id, "drafts", true);
   const draftId = body.draft_id || crypto.randomUUID();
+  const threadId = body.thread_id || draftId;
   const now = new Date().toISOString();
+  const bodyRaw = body.body || "";
+  const isHtml = /<[a-z][\s\S]*>/i.test(bodyRaw);
+  const bodyHtml = isHtml ? sanitizeEmailHtml(bodyRaw) : `<p>${bodyRaw}</p>`;
+  const bodyText = bodyRaw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+  if (body.draft_id) {
+    const existingDraft = await db.getMessageById(draftId);
+    if (existingDraft) {
+      await db.deleteMessage(draftId);
+    }
+  }
+
+  await db.upsertThread({
+    id: threadId,
+    mailbox_id: mailbox.id,
+    subject: body.subject || "(no subject)",
+    snippet: bodyText.slice(0, 100),
+    last_message_at: now,
+    message_count: 1,
+    is_read: 1,
+    is_starred: 0,
+    is_archived: 0,
+    labels_json: "[]",
+    created_at: now,
+    updated_at: now,
+  });
 
   await db.createMessage({
     id: draftId,
-    mailbox_id: mailboxId,
-    thread_id: body.thread_id || draftId,
-    folder_id: draftFolder?.id || `fld_drafts_${mailboxId}`,
+    mailbox_id: mailbox.id,
+    thread_id: threadId,
+    folder_id: draftFolder.id,
     alias_id: null,
-    message_id_header: `<draft-${draftId}@itzadhi.in>`,
+    message_id_header: `<draft-${draftId}@${mailbox.email.split("@")[1] || "itzadhi.in"}>`,
     in_reply_to: body.in_reply_to || null,
     email_references_json: "[]",
-    sender: mailboxId,
-    sender_name: "Me",
+    sender: mailbox.email,
+    sender_name: mailbox.name || "Me",
     recipient: body.to || "",
-    cc: body.cc ? JSON.stringify(body.cc) : null,
-    bcc: body.bcc ? JSON.stringify(body.bcc) : null,
+    cc: body.cc ? (Array.isArray(body.cc) ? body.cc.join(", ") : String(body.cc)) : null,
+    bcc: body.bcc ? (Array.isArray(body.bcc) ? body.bcc.join(", ") : String(body.bcc)) : null,
     subject: body.subject || "(no subject)",
-    snippet: (body.body || "").slice(0, 100),
-    body_text: body.body || "",
-    body_html: `<p>${body.body || ""}</p>`,
+    snippet: bodyText.slice(0, 100),
+    body_text: bodyText,
+    body_html: bodyHtml,
     body_truncated: 0,
     read: 1,
     starred: 0,

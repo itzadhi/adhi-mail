@@ -141,55 +141,7 @@ export async function processInboundEmail(
     inboxFolder = { id: fldId, mailbox_id: targetMailboxId, name: "Inbox", slug: "inbox", is_system: 1, created_at: now };
   }
 
-  // 8. Attachments Tiering (KV <= 5MB with 30d TTL, > 5MB metadata only)
-  if (parsed.attachments && parsed.attachments.length > 0) {
-    for (const att of parsed.attachments) {
-      const attId = crypto.randomUUID();
-      const filename = (att.filename || "attachment").replace(/[\/\\:*?"<>|\x00-\x1f]/g, "_");
-      const content =
-        typeof att.content === "string"
-          ? Uint8Array.from(atob(att.content), (c) => c.charCodeAt(0))
-          : att.content;
-      const size = content.byteLength;
-
-      if (size <= MAX_KV_ATTACHMENT_BYTES) {
-        // Store in KV with 30-day TTL
-        const kvKey = `att:${attId}`;
-        await env.KV.put(kvKey, content, {
-          expirationTtl: KV_ATTACHMENT_TTL_SECONDS,
-        });
-
-        await db.createAttachment({
-          id: attId,
-          message_id: messageId,
-          filename,
-          mimetype: att.mimeType || "application/octet-stream",
-          size,
-          content_id: att.contentId || null,
-          disposition: att.disposition || "attachment",
-          storage_type: "kv",
-          kv_key: kvKey,
-          created_at: now,
-        });
-      } else {
-        // Exceeds 5MB: metadata only
-        await db.createAttachment({
-          id: attId,
-          message_id: messageId,
-          filename,
-          mimetype: att.mimeType || "application/octet-stream",
-          size,
-          content_id: att.contentId || null,
-          disposition: att.disposition || "attachment",
-          storage_type: "too_large",
-          kv_key: null,
-          created_at: now,
-        });
-      }
-    }
-  }
-
-  // 9. Thread Upsert
+  // 8. Thread Upsert & Message Insertion MUST run before attachments (SQLITE_CONSTRAINT_FOREIGNKEY on attachments.message_id)
   await db.upsertThread({
     id: threadId,
     mailbox_id: targetMailboxId,
@@ -205,7 +157,6 @@ export async function processInboundEmail(
     updated_at: now,
   });
 
-  // 10. Message Insertion
   await db.createMessage({
     id: messageId,
     mailbox_id: targetMailboxId,
@@ -235,6 +186,52 @@ export async function processInboundEmail(
     date: now,
     created_at: now,
   });
+
+  // 9. Attachments Tiering (KV <= 5MB with 30d TTL, > 5MB metadata only)
+  if (parsed.attachments && parsed.attachments.length > 0) {
+    for (const att of parsed.attachments) {
+      const attId = crypto.randomUUID();
+      const filename = (att.filename || "attachment").replace(/[\/\\:*?"<>|\x00-\x1f]/g, "_");
+      const content =
+        typeof att.content === "string"
+          ? Uint8Array.from(atob(att.content), (c) => c.charCodeAt(0))
+          : att.content;
+      const size = content.byteLength;
+
+      if (size <= MAX_KV_ATTACHMENT_BYTES) {
+        const kvKey = `att:${attId}`;
+        await env.KV.put(kvKey, content, {
+          expirationTtl: KV_ATTACHMENT_TTL_SECONDS,
+        });
+
+        await db.createAttachment({
+          id: attId,
+          message_id: messageId,
+          filename,
+          mimetype: att.mimeType || "application/octet-stream",
+          size,
+          content_id: att.contentId || null,
+          disposition: att.disposition || "attachment",
+          storage_type: "kv",
+          kv_key: kvKey,
+          created_at: now,
+        });
+      } else {
+        await db.createAttachment({
+          id: attId,
+          message_id: messageId,
+          filename,
+          mimetype: att.mimeType || "application/octet-stream",
+          size,
+          content_id: att.contentId || null,
+          disposition: att.disposition || "attachment",
+          storage_type: "too_large",
+          kv_key: null,
+          created_at: now,
+        });
+      }
+    }
+  }
 
   const actionsTaken: string[] = ["saved_to_d1"];
 

@@ -49,3 +49,8 @@
 - **Bug / Failure:** (a) Emails containing CSS hex colors (`#123456`), dates, or order numbers displayed `OTP` badges across the inbox. (b) `/api/v1/ai/*` returned `500` on empty/oversized inputs and `EmailAgent` used retired model IDs while querying an empty legacy Durable Object instead of D1.
 - **Root Cause:** (a) Bare `/\b([0-9]{6})\b/` matched uncontextualized 6-digit numbers in raw HTML. (b) Hono lacked a global `onError` handler for `ZodError`, while `tools.ts` was never migrated off `MailboxDO`.
 - **Preventive Rule:** Always strip HTML tags and require explicit verification keywords near numeric codes (both at ingest and serialization if legacy rows exist), back agent tools directly with D1, and pair Zod schemas with a global JSON `onError` handler and tested Workers AI fallback models.
+
+### 11. D1 Foreign Key Order (`attachments.message_id` & `messages.thread_id`)
+- **Bug / Failure:** Sending an email with an attachment (`AI Prac File (1)_merged.pdf`) or saving a draft failed with `D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT_FOREIGNKEY`.
+- **Root Cause:** `attachments` declares `message_id REFERENCES messages(id)` and `messages` declares `thread_id REFERENCES threads(id)` and `folder_id REFERENCES folders(id)`, yet attachment inserts ran before `upsertThread`/`createMessage`, and the draft route skipped `upsertThread` while using raw email slugs instead of `mailbox.id`.
+- **Preventive Rule:** Always perform D1 inserts strictly in parent-to-child foreign-key order (`mailbox -> folder -> thread -> message -> attachments`) and resolve canonical `mailbox.id` / `folder.id` before every write.
