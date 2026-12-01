@@ -14,6 +14,7 @@ import {
 import EmailAttachmentList from "~/components/EmailAttachmentList";
 import EmailIframe from "~/components/EmailIframe";
 import ContactAvatar from "~/components/ContactAvatar";
+import { DevNotificationBar } from "~/components/DevNotificationBar";
 import {
 	formatDetailDate,
 	formatShortDate,
@@ -158,7 +159,8 @@ export default function ThreadMessage({
 					</div>
 				</div>
 
-				<div className="md:ml-[42px]">
+				<div className="md:ml-[42px] space-y-3">
+					<DevNotificationBar email={email} />
 					<EmailIframe
 						body={rewriteInlineImages(
 							email.body || "",

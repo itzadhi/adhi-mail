@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { Folders } from "shared/folders";
 import { formatListDate } from "shared/dates";
+import { DevBadge } from "~/components/DevNotificationBar";
 import MailboxSplitView from "~/components/MailboxSplitView";
 import { getSnippetText } from "~/lib/utils";
 import {
@@ -230,6 +231,55 @@ export default function EmailListRoute() {
 		}
 	};
 
+	// Keyboard-first navigation: j/k to step emails, c to compose, r to refresh, s to star
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			const target = e.target as HTMLElement | null;
+			if (
+				e.metaKey ||
+				e.ctrlKey ||
+				e.altKey ||
+				!target ||
+				target.tagName === "INPUT" ||
+				target.tagName === "TEXTAREA" ||
+				target.tagName === "SELECT" ||
+				target.isContentEditable
+			) {
+				return;
+			}
+			const key = e.key.toLowerCase();
+			if (key === "c") {
+				e.preventDefault();
+				startCompose();
+			} else if (key === "r") {
+				e.preventDefault();
+				handleRefresh();
+			} else if (key === "j" && emails.length > 0) {
+				e.preventDefault();
+				const idx = emails.findIndex((em) => em.id === selectedEmailId);
+				const next = emails[Math.min(emails.length - 1, idx + 1)] || emails[0];
+				if (next) selectEmail(next.id);
+			} else if (key === "k" && emails.length > 0) {
+				e.preventDefault();
+				const idx = emails.findIndex((em) => em.id === selectedEmailId);
+				const prev = idx <= 0 ? emails[0] : emails[idx - 1];
+				if (prev) selectEmail(prev.id);
+			} else if (key === "s" && selectedEmailId && mailboxId) {
+				const cur = emails.find((em) => em.id === selectedEmailId);
+				if (cur) {
+					e.preventDefault();
+					updateEmail.mutate({
+						mailboxId,
+						id: cur.id,
+						data: { starred: !cur.starred },
+					});
+				}
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [emails, selectedEmailId, mailboxId, selectEmail, startCompose]);
+
 	// Thread-aware helpers
 	const hasUnread = (email: Email): boolean => {
 		if (email.thread_unread_count !== undefined) {
@@ -367,6 +417,7 @@ export default function EmailListRoute() {
 												>
 													{formatParticipants(email)}
 												</span>
+												<DevBadge email={email} />
 												{(email.thread_count ?? 1) > 1 && (
 													<span className="shrink-0 text-xs text-kumo-subtle bg-kumo-fill rounded-full px-1.5 py-0.5 font-medium">
 														{email.thread_count}
@@ -456,6 +507,12 @@ export default function EmailListRoute() {
 						/>
 					</div>
 				)}
+
+				{/* Keyboard shortcuts footer */}
+				<div className="hidden md:flex items-center justify-between px-4 py-1.5 border-t border-white/10 bg-black/25 text-[11px] font-mono text-zinc-500 shrink-0">
+					<span>j/k Navigate · s Star · c Compose · r Refresh</span>
+					<span>/ Search · ⌘K Commands</span>
+				</div>
 		</MailboxSplitView>
 	);
 }

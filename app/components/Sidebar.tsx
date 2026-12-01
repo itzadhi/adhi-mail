@@ -227,6 +227,35 @@ export default function Sidebar() {
 				)}
 			</nav>
 
+			{/* Developer Workspace Quick Links */}
+			<div className="p-3 border-t border-white/10 space-y-1 text-xs">
+				<NavLink
+					to="/?tab=aliases"
+					onClick={handleNavClick}
+					className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] no-underline transition-colors"
+				>
+					<span>Project Aliases</span>
+					<span className="font-mono text-[10px] text-zinc-500">@</span>
+				</NavLink>
+				<NavLink
+					to="/?tab=rules"
+					onClick={handleNavClick}
+					className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] no-underline transition-colors"
+				>
+					<span>Automation Rules</span>
+					<span className="font-mono text-[10px] text-zinc-500">⚡</span>
+				</NavLink>
+				<a
+					href="/api/docs"
+					target="_blank"
+					rel="noreferrer"
+					className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] no-underline transition-colors"
+				>
+					<span>OpenAPI Docs</span>
+					<span className="font-mono text-[10px] text-zinc-500">↗</span>
+				</a>
+			</div>
+
 			{/* Create folder dialog */}
 			<Dialog.Root
 				open={isCreateFolderOpen}

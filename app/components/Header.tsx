@@ -20,6 +20,24 @@ export default function Header() {
 	const [searchParams] = useSearchParams();
 	const { toggleSidebar } = useUIStore();
 
+	// Global "/" shortcut to focus search
+	useEffect(() => {
+		const onKey = (e: globalThis.KeyboardEvent) => {
+			if (
+				e.key === "/" &&
+				!e.metaKey &&
+				!e.ctrlKey &&
+				!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+			) {
+				e.preventDefault();
+				const el = document.querySelector<HTMLInputElement>('input[aria-label="Search emails"]');
+				el?.focus();
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+
 	// Sync search input with URL query param so it stays populated
 	const urlQuery = searchParams.get("q") || "";
 	useEffect(() => {
@@ -119,8 +137,16 @@ export default function Header() {
 				/>
 			)}
 
-			<div className="flex items-center gap-1 ml-auto shrink-0">
-				<div className="hidden md:flex items-center gap-2 mr-2"><MailboxAvatar mailbox={mailbox} size="sm" editable /><span className="text-sm font-semibold text-kumo-default">{mailbox?.settings?.fromName || mailbox?.name}</span></div>
+			<div className="flex items-center gap-2 ml-auto shrink-0">
+				<button
+					type="button"
+					onClick={() => window.dispatchEvent(new CustomEvent("adhi:open-palette"))}
+					className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] px-2.5 py-1 text-xs text-zinc-300 transition-colors cursor-pointer"
+				>
+					<span>Commands</span>
+					<kbd className="rounded bg-white/5 border border-white/10 px-1 py-0.5 text-[10px] font-mono text-zinc-400">⌘K</kbd>
+				</button>
+				<div className="hidden md:flex items-center gap-2 mr-1"><MailboxAvatar mailbox={mailbox} size="sm" editable /><span className="text-sm font-semibold text-kumo-default">{mailbox?.settings?.fromName || mailbox?.name}</span></div>
 			</div>
 		</header>
 	);

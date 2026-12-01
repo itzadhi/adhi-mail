@@ -2,7 +2,20 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
-import type { Email, Folder, Mailbox } from "~/types";
+import type {
+	AliasItem,
+	ApiKeyItem,
+	AuditLogItem,
+	Email,
+	Folder,
+	Mailbox,
+	RuleAction,
+	RuleCondition,
+	RuleItem,
+	WebhookDelivery,
+	WebhookItem,
+	WorkspaceUser,
+} from "~/types";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -81,6 +94,13 @@ function put<T>(url: string, body?: unknown) {
 	});
 }
 
+function patch<T>(url: string, body?: unknown) {
+	return request<T>(url, {
+		method: "PATCH",
+		body: body != null ? JSON.stringify(body) : undefined,
+	});
+}
+
 function del<T>(url: string) {
 	return request<T>(url, { method: "DELETE" });
 }
@@ -95,9 +115,14 @@ interface EmailListResponse {
 // ---------- API client ----------
 
 const api = {
-	// Config
+	// Config & Current User
 	getConfig: () =>
 		get<{ domains: string[]; emailAddresses: string[] }>("/api/v1/config"),
+	getMe: async () => {
+		const res = await get<{ user: WorkspaceUser }>("/api/v1/auth/me");
+		return res.user;
+	},
+	logout: () => post<{ ok: boolean }>("/api/v1/auth/logout"),
 
 	// Mailboxes
 	listMailboxes: async () => {
@@ -183,6 +208,70 @@ const api = {
 		if (res && res.results) return { emails: res.results, totalCount: res.total ?? res.results.length };
 		const arr = Array.isArray(res) ? res : [];
 		return { emails: arr, totalCount: arr.length };
+	},
+
+	// Project Aliases
+	listAliases: async (mailboxId: string) => {
+		const res = await get<{ aliases: AliasItem[] }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/aliases`);
+		return res.aliases ?? [];
+	},
+	createAlias: (
+		mailboxId: string,
+		data: { prefix: string; domain?: string; name: string; description?: string; expiresAt?: string },
+	) => post<AliasItem>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/aliases`, data),
+	deleteAlias: (mailboxId: string, aliasId: string) =>
+		del<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/aliases/${encodeURIComponent(aliasId)}`),
+
+	// Rules Engine
+	listRules: async (mailboxId: string) => {
+		const res = await get<{ rules: RuleItem[] }>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/rules`);
+		return res.rules ?? [];
+	},
+	createRule: (
+		mailboxId: string,
+		data: { name: string; priority?: number; conditions: RuleCondition[]; actions: RuleAction[] },
+	) => post<RuleItem>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/rules`, data),
+	deleteRule: (mailboxId: string, ruleId: string) =>
+		del<void>(`/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/rules/${encodeURIComponent(ruleId)}`),
+
+	// Webhooks
+	listWebhooks: async () => {
+		const res = await get<{ webhooks: WebhookItem[] }>("/api/v1/webhooks");
+		return res.webhooks ?? [];
+	},
+	createWebhook: (data: { name: string; url: string; mailboxId?: string; events?: string[] }) =>
+		post<WebhookItem & { secret?: string; warning?: string }>("/api/v1/webhooks", data),
+	deleteWebhook: (id: string) => del<void>(`/api/v1/webhooks/${encodeURIComponent(id)}`),
+	listWebhookDeliveries: async (id: string) => {
+		const res = await get<{ deliveries: WebhookDelivery[] }>(`/api/v1/webhooks/${encodeURIComponent(id)}/deliveries`);
+		return res.deliveries ?? [];
+	},
+
+	// API Keys
+	listApiKeys: async () => {
+		const res = await get<{ keys: ApiKeyItem[] }>("/api/v1/api-keys");
+		return res.keys ?? [];
+	},
+	createApiKey: (data: { name: string; scopes: string[]; expiresInDays?: number }) =>
+		post<ApiKeyItem & { key?: string; warning?: string }>("/api/v1/api-keys", data),
+	revokeApiKey: (id: string) => del<void>(`/api/v1/api-keys/${encodeURIComponent(id)}`),
+
+	// Users & RBAC
+	listUsers: async () => {
+		const res = await get<{ users: WorkspaceUser[] }>("/api/v1/users");
+		return res.users ?? [];
+	},
+	inviteUser: (data: { email: string; role: "admin" | "member" | "viewer" | "api_only" }) =>
+		post<{ id: string; email: string; role: string; expiresAt: string; token: string; inviteUrl: string }>("/api/v1/users/invite", data),
+	updateUserRole: (id: string, role: "admin" | "member" | "viewer" | "api_only") =>
+		patch<{ message: string }>(`/api/v1/users/${encodeURIComponent(id)}/role`, { role }),
+	updateUserStatus: (id: string, status: "active" | "suspended" | "revoked") =>
+		patch<{ message: string }>(`/api/v1/users/${encodeURIComponent(id)}/status`, { status }),
+
+	// Audit Log
+	listAuditLogs: async (limit = 100) => {
+		const res = await get<{ logs: AuditLogItem[] }>("/api/v1/audit", { params: { limit: String(limit) } });
+		return res.logs ?? [];
 	},
 };
 

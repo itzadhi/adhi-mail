@@ -60,7 +60,9 @@ const handleConfig = (c: any) => {
 api.get("/v1/config", handleConfig);
 api.get("/config", handleConfig);
 
-// 4. Public Auth Routes (OTP request & verify)
+// 4. Public Auth Routes (OTP request & verify) & Authenticated /me
+api.use("/v1/auth/me", authMiddleware);
+api.use("/auth/me", authMiddleware);
 api.route("/v1/auth", authRouter);
 api.route("/auth", authRouter);
 

@@ -46,6 +46,13 @@
   - Added automatic 401 redirect to `/login` in UI routes.
   - Added dedicated `/api/v1/health` and `/api/v1/config` endpoints.
   - Live deployed to `mail.itzadhi.in` (Worker version `3c3b7e09-0893-4262-9084-e5e68bb8ac9c`).
+- **Batch 10: Developer Control Plane & Video UI Upgrade**
+  - Removed legacy `url('/adhi-background.png')` CSS overrides blocking `<BackgroundVideo />`.
+  - Upgraded `app/index.css` & `app/components/BackgroundVideo.tsx` with obsidian developer design tokens and subtle blurred looping video background.
+  - Transformed `/` (`app/routes/home.tsx`) into a multi-tab Developer Workspace Console (Mailboxes, Aliases, Rules, Webhooks, API Keys, Team & RBAC, Security Audit Log) using modular components under `app/components/console/`.
+  - Upgraded `login.tsx`, `CommandPalette.tsx` (context-aware mailbox/workspace navigation), `Sidebar.tsx`, `Header.tsx` (`/` search shortcut), and `email-list.tsx` (`j`/`k`/`c`/`r`/`s` keyboard navigation + dev notification badges).
+  - Added `DevNotificationBar` (`app/components/DevNotificationBar.tsx`) for 1-click OTP / magic link copying, PR/CI status badges, and stack trace inspection.
+  - Added `authMiddleware` to `/api/v1/auth/me` so UI loads active user role dynamically.
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.

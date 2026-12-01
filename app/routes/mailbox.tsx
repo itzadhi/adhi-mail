@@ -52,7 +52,7 @@ export default function MailboxRoute() {
 	}, [mailboxId, closeComposeModal, closePanel, closeSidebar]);
 
 	return (
-		<div className="relative adhi-wash flex h-screen overflow-hidden bg-zinc-950/90 text-zinc-100">
+		<div className="relative adhi-wash flex h-screen overflow-hidden text-zinc-100">
 			{/* Subtle blurred looping background video behind panels */}
 			<BackgroundVideo variant="app" />
 
@@ -73,7 +73,7 @@ export default function MailboxRoute() {
 
 			{/* Sidebar: hidden on mobile by default, shown as overlay when open */}
 			<div
-				className={`fixed inset-y-0 left-0 z-40 w-64 transform transition-transform duration-200 ease-in-out md:relative md:translate-x-0 md:z-0 ${
+				className={`fixed inset-y-0 left-0 z-40 w-64 transform transition-transform duration-200 ease-in-out md:relative md:translate-x-0 md:z-10 ${
 					isSidebarOpen ? "translate-x-0" : "-translate-x-full"
 				}`}
 			>
@@ -81,7 +81,7 @@ export default function MailboxRoute() {
 			</div>
 
 			{/* Main content */}
-			<div className="flex-1 flex flex-col min-w-0 bg-zinc-900/60 backdrop-blur-md">
+			<div className="relative z-10 flex-1 flex flex-col min-w-0 bg-zinc-950/55 backdrop-blur-md">
 				<Header />
 				<main className="flex-1 overflow-hidden">
 					<Outlet />
@@ -89,7 +89,7 @@ export default function MailboxRoute() {
 			</div>
 
 			{/* Adhi agent stays available in the mailbox workspace. */}
-			<div className="adhi-agent-panel hidden lg:flex w-[380px] shrink-0 border-l border-zinc-800 flex-col bg-zinc-900/60 backdrop-blur-md overflow-hidden">
+			<div className="relative z-10 adhi-agent-panel hidden lg:flex w-[380px] shrink-0 border-l border-white/10 flex-col bg-zinc-950/70 backdrop-blur-md overflow-hidden">
 				<AgentSidebar />
 			</div>
 

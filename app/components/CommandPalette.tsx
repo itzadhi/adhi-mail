@@ -1,21 +1,29 @@
-// Command Palette Component (Cmd+K / Ctrl+K) and Keyboard Navigation
+// Command Palette Component (Cmd+K / Ctrl+K) and Global Keyboard Navigation
 import { useEffect, useState, useRef } from "react";
+import { useNavigate, useParams } from "react-router";
 import {
   MagnifyingGlassIcon,
   PaperPlaneTiltIcon,
   TrayIcon,
   ArchiveIcon,
-  GearIcon,
+  TrashIcon,
   KeyIcon,
   BookOpenIcon,
   SignOutIcon,
   XIcon,
+  AtIcon,
+  LightningIcon,
+  WebhooksLogoIcon,
+  UsersIcon,
+  ShieldCheckIcon,
+  HouseIcon,
 } from "@phosphor-icons/react";
 
 interface CommandItem {
   id: string;
   title: string;
-  category: "Navigation" | "Actions" | "Developer";
+  subtitle?: string;
+  category: "Navigation" | "Workspace" | "Actions" | "Developer";
   icon: React.ReactNode;
   shortcut?: string;
   action: () => void;
@@ -31,67 +39,135 @@ export function CommandPalette({ onCompose, onNavigate }: CommandPaletteProps) {
   const [search, setSearch] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+  const { mailboxId } = useParams<{ mailboxId: string }>();
+
+  const go = (path: string) => {
+    setIsOpen(false);
+    if (onNavigate) {
+      onNavigate(path);
+    } else {
+      navigate(path);
+    }
+  };
+
+  const mailboxPrefix = mailboxId ? `/mailbox/${encodeURIComponent(mailboxId)}` : null;
 
   const commands: CommandItem[] = [
+    ...(onCompose
+      ? [
+          {
+            id: "compose",
+            title: "Compose new email",
+            subtitle: "Open email composer in current mailbox",
+            category: "Actions" as const,
+            icon: <PaperPlaneTiltIcon size={16} />,
+            shortcut: "C",
+            action: () => {
+              setIsOpen(false);
+              onCompose();
+            },
+          },
+        ]
+      : []),
+    ...(mailboxPrefix
+      ? [
+          {
+            id: "inbox",
+            title: "Go to Inbox",
+            category: "Navigation" as const,
+            icon: <TrayIcon size={16} />,
+            shortcut: "G I",
+            action: () => go(`${mailboxPrefix}/emails/inbox`),
+          },
+          {
+            id: "sent",
+            title: "Go to Sent",
+            category: "Navigation" as const,
+            icon: <PaperPlaneTiltIcon size={16} />,
+            shortcut: "G S",
+            action: () => go(`${mailboxPrefix}/emails/sent`),
+          },
+          {
+            id: "archive",
+            title: "Go to Archive",
+            category: "Navigation" as const,
+            icon: <ArchiveIcon size={16} />,
+            shortcut: "G A",
+            action: () => go(`${mailboxPrefix}/emails/archive`),
+          },
+          {
+            id: "trash",
+            title: "Go to Trash",
+            category: "Navigation" as const,
+            icon: <TrashIcon size={16} />,
+            action: () => go(`${mailboxPrefix}/emails/trash`),
+          },
+        ]
+      : []),
     {
-      id: "compose",
-      title: "Compose new email",
-      category: "Actions",
-      icon: <PaperPlaneTiltIcon size={18} />,
-      shortcut: "C",
-      action: () => {
-        setIsOpen(false);
-        onCompose?.();
-      },
+      id: "home",
+      title: "Workspace Console",
+      subtitle: "View all mailboxes and workspace health",
+      category: "Workspace",
+      icon: <HouseIcon size={16} />,
+      shortcut: "G H",
+      action: () => go("/"),
     },
     {
-      id: "inbox",
-      title: "Go to Inbox",
-      category: "Navigation",
-      icon: <TrayIcon size={18} />,
-      shortcut: "G I",
-      action: () => {
-        setIsOpen(false);
-        onNavigate?.("/mailbox/inbox");
-      },
+      id: "aliases",
+      title: "Manage Project Aliases",
+      subtitle: "Create expiring project-x@itzadhi.in aliases",
+      category: "Workspace",
+      icon: <AtIcon size={16} />,
+      action: () => go("/?tab=aliases"),
     },
     {
-      id: "sent",
-      title: "Go to Sent",
-      category: "Navigation",
-      icon: <PaperPlaneTiltIcon size={18} />,
-      shortcut: "G S",
-      action: () => {
-        setIsOpen(false);
-        onNavigate?.("/mailbox/sent");
-      },
+      id: "rules",
+      title: "Manage Automation Rules",
+      subtitle: "Configure inbound triggers, labels, and forwards",
+      category: "Workspace",
+      icon: <LightningIcon size={16} />,
+      action: () => go("/?tab=rules"),
     },
     {
-      id: "archive",
-      title: "Go to Archive",
-      category: "Navigation",
-      icon: <ArchiveIcon size={18} />,
-      shortcut: "G A",
-      action: () => {
-        setIsOpen(false);
-        onNavigate?.("/mailbox/archive");
-      },
+      id: "webhooks",
+      title: "Webhooks & Delivery Logs",
+      subtitle: "Manage HMAC-signed webhook endpoints",
+      category: "Developer",
+      icon: <WebhooksLogoIcon size={16} />,
+      action: () => go("/?tab=webhooks"),
     },
     {
       id: "api-keys",
-      title: "Manage API Keys",
+      title: "API Keys & Scopes",
+      subtitle: "Create and revoke scoped API tokens",
       category: "Developer",
-      icon: <KeyIcon size={18} />,
-      action: () => {
-        setIsOpen(false);
-        window.location.href = "/api/v1/api-keys";
-      },
+      icon: <KeyIcon size={16} />,
+      action: () => go("/?tab=keys"),
+    },
+    {
+      id: "team",
+      title: "Team & Access Control",
+      subtitle: "Manage invites, roles, and permissions",
+      category: "Workspace",
+      icon: <UsersIcon size={16} />,
+      action: () => go("/?tab=team"),
+    },
+    {
+      id: "audit",
+      title: "Security Audit Log",
+      subtitle: "Inspect privileged actions and IP trail",
+      category: "Developer",
+      icon: <ShieldCheckIcon size={16} />,
+      action: () => go("/?tab=audit"),
     },
     {
       id: "api-docs",
-      title: "View API Docs & OpenAPI Reference",
+      title: "OpenAPI 3.1 Reference",
+      subtitle: "Interactive REST API docs at /api/docs",
       category: "Developer",
-      icon: <BookOpenIcon size={18} />,
+      icon: <BookOpenIcon size={16} />,
       action: () => {
         setIsOpen(false);
         window.open("/api/docs", "_blank");
@@ -101,19 +177,21 @@ export function CommandPalette({ onCompose, onNavigate }: CommandPaletteProps) {
       id: "logout",
       title: "Sign Out",
       category: "Actions",
-      icon: <SignOutIcon size={18} />,
+      icon: <SignOutIcon size={16} />,
       action: () => {
         setIsOpen(false);
-        fetch("/api/v1/auth/logout", { method: "POST" }).then(() => {
-          window.location.href = "/login";
+        fetch("/api/v1/auth/logout", { method: "POST" }).finally(() => {
+          window.location.assign("/login");
         });
       },
     },
   ];
 
-  const filtered = commands.filter((cmd) =>
-    cmd.title.toLowerCase().includes(search.toLowerCase()) ||
-    cmd.category.toLowerCase().includes(search.toLowerCase())
+  const filtered = commands.filter(
+    (cmd) =>
+      cmd.title.toLowerCase().includes(search.toLowerCase()) ||
+      (cmd.subtitle || "").toLowerCase().includes(search.toLowerCase()) ||
+      cmd.category.toLowerCase().includes(search.toLowerCase())
   );
 
   useEffect(() => {
@@ -127,35 +205,46 @@ export function CommandPalette({ onCompose, onNavigate }: CommandPaletteProps) {
       }
     };
 
+    const handleCustomOpen = () => setIsOpen(true);
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("adhi:open-palette", handleCustomOpen);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("adhi:open-palette", handleCustomOpen);
+    };
   }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
+      setSearch("");
       setSelectedIndex(0);
+      setTimeout(() => inputRef.current?.focus(), 40);
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [search]);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/70 backdrop-blur-sm"
       onClick={() => setIsOpen(false)}
     >
       <div
-        className="w-full max-w-xl bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100"
+        className="w-full max-w-xl bg-zinc-950/95 border border-white/15 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input */}
-        <div className="flex items-center px-4 py-3 border-b border-zinc-800 gap-3">
-          <MagnifyingGlassIcon size={20} className="text-zinc-400" />
+        <div className="flex items-center px-4 py-3.5 border-b border-white/10 gap-3">
+          <MagnifyingGlassIcon size={18} className="text-zinc-400 shrink-0" />
           <input
             ref={inputRef}
             type="text"
-            placeholder="Type a command or search..."
+            placeholder="Jump to workspace view, folder, or developer action..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -170,60 +259,73 @@ export function CommandPalette({ onCompose, onNavigate }: CommandPaletteProps) {
                 filtered[selectedIndex].action();
               }
             }}
-            className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
+            className="w-full !bg-transparent !border-0 !shadow-none text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
           />
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 bg-white/5 border border-white/10 rounded">
+            ESC
+          </kbd>
           <button
+            type="button"
             onClick={() => setIsOpen(false)}
-            className="text-zinc-500 hover:text-zinc-300 p-1 rounded"
+            className="text-zinc-500 hover:text-zinc-200 p-1 rounded-lg"
+            aria-label="Close command palette"
           >
             <XIcon size={16} />
           </button>
         </div>
 
         {/* Command List */}
-        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+        <div className="max-h-80 overflow-y-auto p-2 space-y-0.5">
           {filtered.length === 0 ? (
-            <div className="px-4 py-6 text-center text-sm text-zinc-500">
+            <div className="px-4 py-8 text-center text-sm text-zinc-500">
               No matching commands found.
             </div>
           ) : (
             filtered.map((cmd, idx) => (
               <button
                 key={cmd.id}
+                type="button"
                 onClick={() => cmd.action()}
+                onMouseEnter={() => setSelectedIndex(idx)}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition-colors text-left ${
                   idx === selectedIndex
-                    ? "bg-purple-600/20 text-purple-200 border border-purple-500/30"
-                    : "text-zinc-300 hover:bg-zinc-800/60"
+                    ? "bg-violet-500/15 text-white border border-violet-500/30"
+                    : "text-zinc-300 border border-transparent hover:bg-white/[0.04]"
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <span className={idx === selectedIndex ? "text-purple-400" : "text-zinc-400"}>
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className={idx === selectedIndex ? "text-violet-400 shrink-0" : "text-zinc-400 shrink-0"}>
                     {cmd.icon}
                   </span>
-                  <span>{cmd.title}</span>
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{cmd.title}</div>
+                    {cmd.subtitle && (
+                      <div className="text-xs text-zinc-500 truncate">{cmd.subtitle}</div>
+                    )}
+                  </div>
                 </div>
-                {cmd.shortcut && (
-                  <kbd className="px-2 py-0.5 text-xs bg-zinc-800 text-zinc-400 rounded border border-zinc-700 font-mono">
-                    {cmd.shortcut}
-                  </kbd>
-                )}
+                <div className="flex items-center gap-2 shrink-0 ml-3">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    {cmd.category}
+                  </span>
+                  {cmd.shortcut && (
+                    <kbd className="px-1.5 py-0.5 text-[11px] font-mono bg-white/5 border border-white/10 rounded text-zinc-300">
+                      {cmd.shortcut}
+                    </kbd>
+                  )}
+                </div>
               </button>
             ))
           )}
         </div>
 
-        {/* Footer shortcuts hint */}
-        <div className="px-4 py-2 bg-zinc-950/50 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-500">
-          <span>
-            Navigate <kbd className="font-mono text-zinc-400">↑</kbd> <kbd className="font-mono text-zinc-400">↓</kbd>
-          </span>
-          <span>
-            Select <kbd className="font-mono text-zinc-400">Enter</kbd>
-          </span>
-          <span>
-            Close <kbd className="font-mono text-zinc-400">Esc</kbd>
-          </span>
+        {/* Footer Hints */}
+        <div className="px-4 py-2.5 bg-white/[0.02] border-t border-white/10 flex items-center justify-between text-[11px] text-zinc-500">
+          <div className="flex items-center gap-3">
+            <span>↑↓ Navigate</span>
+            <span>↵ Execute</span>
+          </div>
+          <span className="font-mono">Adhi Mail · Cmd+K</span>
         </div>
       </div>
     </div>
