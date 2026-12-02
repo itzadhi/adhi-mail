@@ -3,8 +3,9 @@
 //     https://opensource.org/licenses/Apache-2.0
 
 import { Loader } from "@cloudflare/kumo";
-import { PlugsIcon, RobotIcon } from "@phosphor-icons/react";
+import { PlugsIcon, RobotIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
+import { useUIStore } from "~/hooks/useUIStore";
 import MCPPanel from "./MCPPanel";
 
 function LazyAgentPanel() {
@@ -42,11 +43,13 @@ function LazyAgentPanel() {
 
 export default function AgentSidebar() {
 	const [activeTab, setActiveTab] = useState<"agent" | "mcp">("agent");
+	const { toggleAgentPanel } = useUIStore();
 
 	return (
 		<div className="adhi-agent-sidebar flex flex-col h-full">
 			{/* Tab bar */}
-			<div className="flex items-center border-b border-kumo-line shrink-0">
+			<div className="flex items-center justify-between border-b border-kumo-line shrink-0 pr-2">
+				<div className="flex items-center">
 				<button
 					type="button"
 					onClick={() => setActiveTab("agent")}
@@ -70,6 +73,15 @@ export default function AgentSidebar() {
 				>
 					<PlugsIcon size={14} weight={activeTab === "mcp" ? "fill" : "regular"} />
 					MCP
+				</button>
+				</div>
+				<button
+					type="button"
+					onClick={toggleAgentPanel}
+					aria-label="Close AI Assistant"
+					className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-white/10 cursor-pointer"
+				>
+					<XIcon size={16} />
 				</button>
 			</div>
 

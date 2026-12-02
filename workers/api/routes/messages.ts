@@ -6,6 +6,7 @@ import { requirePermission } from "../middleware";
 import { sendEmail } from "../../email-sender";
 import { sanitizeEmailHtml } from "../../lib/sanitize";
 import { extractStrictOtp } from "../../inbound/dev-notifications";
+import { hmacSign } from "../../auth/tokens";
 
 export const messagesRouter = new Hono<ApiContext>();
 
@@ -26,6 +27,14 @@ const SendEmailSchema = z.object({
   references: z.array(z.string()).optional(),
   threadId: z.string().optional(),
   thread_id: z.string().optional(),
+  scheduledAt: z.string().optional(),
+  label: z.string().max(48).optional(),
+  confidential: z
+    .object({
+      expiresInHours: z.number().min(1).max(720).default(168),
+      passcode: z.string().max(64).optional(),
+    })
+    .optional(),
   attachments: z.array(
     z.object({
       filename: z.string(),
@@ -270,6 +279,44 @@ async function processAndSendEmail(
     body.body ||
     (resolvedHtml ? resolvedHtml.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() : "");
 
+  // Handle Confidential Mode wrapping (KV expiring envelope + optional passcode lock)
+  let outgoingHtml = resolvedHtml;
+  let outgoingText = resolvedText;
+  if (body.confidential && c.env.KV) {
+    const confId = crypto.randomUUID();
+    const hours = body.confidential.expiresInHours || 168;
+    const expiresAt = new Date(Date.now() + hours * 3600_000).toISOString();
+    const passcode = body.confidential.passcode?.trim() || "";
+    const passcodeHash = passcode
+      ? await hmacSign(c.env.ADHI_AUTH_SECRET, `conf:${confId}:${passcode}`)
+      : null;
+
+    await c.env.KV.put(
+      `conf:${confId}`,
+      JSON.stringify({
+        subject: body.subject,
+        sender: fromAddress,
+        senderName: fromName,
+        html: sanitizeEmailHtml(resolvedHtml || `<p>${resolvedText}</p>`),
+        text: resolvedText,
+        passcodeHash,
+        expiresAt,
+      }),
+      { expirationTtl: Math.min(Math.round(hours * 3600), 30 * 24 * 3600) },
+    );
+
+    const origin = new URL(c.req.url).origin;
+    const confUrl = `${origin}/confidential/${confId}`;
+    if (passcode) {
+      outgoingHtml = `<div style="border:1px solid #5b21b6;border-radius:12px;padding:18px;background:#13111c;color:#f4f4f5;font-family:system-ui,sans-serif"><p style="margin:0 0 8px;font-weight:600;color:#c4b5fd">Confidential Message from ${fromName} (${fromAddress})</p><p style="margin:0 0 12px;font-size:13px;color:#d4d4d8">This message is protected by a passcode and expires on ${new Date(expiresAt).toUTCString()}.</p><a href="${confUrl}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#7c3aed;color:#fff;text-decoration:none;font-weight:600;font-size:13px">View Confidential Email</a></div>`;
+      outgoingText = `Confidential Message from ${fromName} (${fromAddress}). Passcode protected; expires ${new Date(expiresAt).toUTCString()}. View here: ${confUrl}`;
+    } else {
+      const notice = `<div style="border-left:3px solid #8b5cf6;background:#181822;color:#e4e4e7;padding:10px 14px;margin-bottom:14px;border-radius:6px;font-family:system-ui,sans-serif;font-size:12px">Confidential mode · Expires ${new Date(expiresAt).toUTCString()} · Forwarding or downloading is discouraged. (<a href="${confUrl}" style="color:#c4b5fd">Secure viewer</a>)</div>`;
+      outgoingHtml = `${notice}${resolvedHtml || `<p>${resolvedText}</p>`}`;
+      outgoingText = `[Confidential mode - expires ${new Date(expiresAt).toUTCString()}]\n\n${resolvedText}`;
+    }
+  }
+
   // 1. Prepare outbound attachments (KV + D1 rows saved AFTER thread & message exist)
   const outboundAttachments: any[] = [];
   const pendingAttachments: {
@@ -311,27 +358,39 @@ async function processAndSendEmail(
     }
   }
 
-  // 2. Outbound delivery via send_email binding
-  try {
-    if (c.env.EMAIL) {
-      await sendEmail(c.env.EMAIL, {
-        to: body.to,
-        cc: body.cc,
-        bcc: body.bcc,
-        from: { email: fromAddress, name: fromName },
-        subject: body.subject,
-        text: resolvedText,
-        html: resolvedHtml,
-        attachments: outboundAttachments,
-        headers: inReplyTo ? { "In-Reply-To": inReplyTo } : undefined,
-      });
+  // Determine whether this is a Scheduled Send
+  const scheduledDate = body.scheduledAt ? new Date(body.scheduledAt) : null;
+  const isScheduled =
+    scheduledDate !== null &&
+    Number.isFinite(scheduledDate.getTime()) &&
+    scheduledDate.getTime() > Date.now() + 30_000;
+
+  // 2. Immediate Outbound delivery (skip if scheduled for future)
+  if (!isScheduled) {
+    try {
+      if (c.env.EMAIL) {
+        await sendEmail(c.env.EMAIL, {
+          to: body.to,
+          cc: body.cc,
+          bcc: body.bcc,
+          from: { email: fromAddress, name: fromName },
+          subject: body.subject,
+          text: outgoingText,
+          html: outgoingHtml,
+          attachments: outboundAttachments,
+          headers: inReplyTo ? { "In-Reply-To": inReplyTo } : undefined,
+        });
+      }
+    } catch (err) {
+      return c.json({ error: `Failed to deliver email: ${(err as Error).message}`, code: "DELIVERY_FAILED" }, 502);
     }
-  } catch (err) {
-    return c.json({ error: `Failed to deliver email: ${(err as Error).message}`, code: "DELIVERY_FAILED" }, 502);
   }
 
   // 3. Save thread, message, and attachments in D1 foreign-key order (thread -> message -> attachments)
-  const sentFolder = await resolveMailboxFolder(db, c.env.DB, mailbox.id, "sent", true);
+  const targetFolderSlug = isScheduled
+    ? "scheduled"
+    : body.label?.trim().toLowerCase() || "sent";
+  const targetFolder = await resolveMailboxFolder(db, c.env.DB, mailbox.id, targetFolderSlug, true);
 
   await db.upsertThread({
     id: threadId,
@@ -343,7 +402,7 @@ async function processAndSendEmail(
     is_read: 1,
     is_starred: 0,
     is_archived: 0,
-    labels_json: "[]",
+    labels_json: JSON.stringify(body.label ? [body.label] : []),
     created_at: now,
     updated_at: now,
   });
@@ -352,7 +411,7 @@ async function processAndSendEmail(
     id: messageId,
     mailbox_id: mailbox.id,
     thread_id: threadId,
-    folder_id: sentFolder.id,
+    folder_id: targetFolder.id,
     alias_id: null,
     message_id_header: `<${messageId}@${fromAddress.split("@")[1]}>`,
     in_reply_to: inReplyTo,
@@ -364,25 +423,33 @@ async function processAndSendEmail(
     bcc: body.bcc ? (Array.isArray(body.bcc) ? body.bcc.join(", ") : body.bcc) : null,
     subject: body.subject,
     snippet: resolvedText.slice(0, 160),
-    body_text: resolvedText,
-    body_html: resolvedHtml ? sanitizeEmailHtml(resolvedHtml) : "",
+    body_text: outgoingText,
+    body_html: outgoingHtml ? sanitizeEmailHtml(outgoingHtml) : "",
     body_truncated: 0,
     read: 1,
     starred: 0,
     archived: 0,
-    snoozed_until: null,
+    snoozed_until: isScheduled ? scheduledDate.toISOString() : null,
     dev_notification_type: null,
-    dev_metadata_json: "{}",
+    dev_metadata_json: isScheduled ? JSON.stringify({ scheduledAt: scheduledDate.toISOString() }) : "{}",
     raw_headers_json: "[]",
-    date: now,
+    date: isScheduled ? scheduledDate.toISOString() : now,
     created_at: now,
   });
 
   // Persist attachment binaries in KV and metadata in D1 now that messages(id) exists
+  const storedAttachmentRefs: { kvKey: string; filename: string; mimetype: string; disposition: string; contentId: string | null }[] = [];
   for (const att of pendingAttachments) {
     if (att.size <= 5 * 1024 * 1024) {
       const kvKey = `att:${att.attId}`;
       await c.env.KV.put(kvKey, att.binary, { expirationTtl: 30 * 24 * 3600 });
+      storedAttachmentRefs.push({
+        kvKey,
+        filename: att.filename,
+        mimetype: att.mimetype,
+        disposition: att.disposition,
+        contentId: att.contentId,
+      });
       await db.createAttachment({
         id: att.attId,
         message_id: messageId,
@@ -409,6 +476,27 @@ async function processAndSendEmail(
         created_at: now,
       });
     }
+  }
+
+  if (isScheduled && c.env.KV) {
+    const ttlSeconds = Math.max(3600, Math.ceil((scheduledDate.getTime() - Date.now()) / 1000) + 7 * 24 * 3600);
+    await c.env.KV.put(
+      `sched:${messageId}`,
+      JSON.stringify({
+        mailboxId: mailbox.id,
+        to: body.to,
+        cc: body.cc,
+        bcc: body.bcc,
+        from: { email: fromAddress, name: fromName },
+        subject: body.subject,
+        text: outgoingText,
+        html: outgoingHtml,
+        headers: inReplyTo ? { "In-Reply-To": inReplyTo } : undefined,
+        attachments: storedAttachmentRefs,
+      }),
+      { expirationTtl: ttlSeconds },
+    );
+    return c.json({ id: messageId, threadId, status: "scheduled", scheduledAt: scheduledDate.toISOString() }, 202);
   }
 
   return c.json({ id: messageId, threadId, status: "sent" }, 201);

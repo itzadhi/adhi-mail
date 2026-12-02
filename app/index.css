@@ -274,3 +274,15 @@ body {
   margin-top: 0.25em;
   margin-bottom: 0.25em;
 }
+
+/* Mobile-first utilities & safe touch targets */
+html, body {
+  -webkit-tap-highlight-color: transparent;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

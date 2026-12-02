@@ -335,7 +335,16 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 		}
 	};
 
-	const handleSend = async (e: FormEvent, onClose: () => void) => {
+	const handleSend = async (
+		e: FormEvent,
+		onClose: () => void,
+		sendOpts?: {
+			scheduledAt?: string;
+			label?: string;
+			confidential?: { expiresInHours: number; passcode?: string } | null;
+			plainTextMode?: boolean;
+		},
+	) => {
 		e.preventDefault();
 		if (isSending) return;
 		setError(null);
@@ -349,14 +358,22 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 		const chosenFrom = fromEmail || currentMailbox.email;
 		const from = fromName && fromName !== chosenFrom ? { email: chosenFrom, name: fromName } : chosenFrom;
 
+		const plainBody = htmlToPlainText(body);
+		const htmlPayload = sendOpts?.plainTextMode
+			? `<pre style="font-family:system-ui,sans-serif;white-space:pre-wrap;margin:0">${escapeHtml(plainBody)}</pre>`
+			: body;
+
 		const emailData = {
 			to: toEmailListValue(toRecipients),
 			cc: toEmailListValue(ccRecipients),
 			bcc: toEmailListValue(bccRecipients),
 			from,
 			subject: subject || "(no subject)",
-			html: body,
-			text: htmlToPlainText(body),
+			html: htmlPayload,
+			text: plainBody,
+			scheduledAt: sendOpts?.scheduledAt || undefined,
+			label: sendOpts?.label || undefined,
+			confidential: sendOpts?.confidential || undefined,
 			attachments: attachments.map((a) => ({
 				filename: a.filename,
 				mimetype: a.mimetype,
@@ -378,7 +395,11 @@ export function useComposeForm(mailboxId?: string, _folder?: string) {
 				await sendEmailMutation.mutateAsync({ mailboxId, email: emailData });
 			}
 			if (draftId) deleteEmailMutation.mutate({ mailboxId, id: draftId });
-			toastManager.add({ title: "Email sent!" });
+			toastManager.add({
+				title: sendOpts?.scheduledAt
+					? `Scheduled for ${new Date(sendOpts.scheduledAt).toLocaleString()}`
+					: "Email sent!",
+			});
 			onClose();
 		} catch (err: unknown) {
 			const message = (err instanceof Error ? err.message : null) || "Failed to send email.";

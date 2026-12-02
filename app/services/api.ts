@@ -119,9 +119,16 @@ const api = {
 	getConfig: () =>
 		get<{ domains: string[]; emailAddresses: string[] }>("/api/v1/config"),
 	getMe: async () => {
-		const res = await get<{ user: WorkspaceUser }>("/api/v1/auth/me");
+		const res = await get<{ user: WorkspaceUser; security?: { hasPassword: boolean; twoFactorEnabled: boolean } }>("/api/v1/auth/me");
 		return res.user;
 	},
+	getAuthProfile: () =>
+		get<{ user: WorkspaceUser; security: { hasPassword: boolean; twoFactorEnabled: boolean } }>("/api/v1/auth/me"),
+	changePassword: (data: { currentPassword?: string; newPassword: string }) =>
+		post<{ user: WorkspaceUser; token: string }>("/api/v1/auth/change-password", data),
+	toggle2fa: (enabled: boolean) =>
+		post<{ twoFactorEnabled: boolean }>("/api/v1/auth/toggle-2fa", { enabled }),
+	logoutAll: () => post<{ ok: boolean }>("/api/v1/auth/logout-all"),
 	logout: () => post<{ ok: boolean }>("/api/v1/auth/logout"),
 
 	// Mailboxes

@@ -14,6 +14,7 @@ export const Folders = {
 	INBOX: "inbox",
 	SENT: "sent",
 	DRAFT: "draft",
+	SCHEDULED: "scheduled",
 	ARCHIVE: "archive",
 	TRASH: "trash",
 	SPAM: "spam",
@@ -29,6 +30,7 @@ export const SYSTEM_FOLDER_IDS: readonly FolderId[] = [
 	Folders.INBOX,
 	Folders.SENT,
 	Folders.DRAFT,
+	Folders.SCHEDULED,
 	Folders.ARCHIVE,
 	Folders.TRASH,
 ];
@@ -41,6 +43,7 @@ export const FOLDER_DISPLAY_NAMES: Record<string, string> = {
 	[Folders.INBOX]: "Inbox",
 	[Folders.SENT]: "Sent",
 	[Folders.DRAFT]: "Drafts",
+	[Folders.SCHEDULED]: "Scheduled",
 	[Folders.ARCHIVE]: "Archive",
 	[Folders.TRASH]: "Trash",
 	[Folders.SPAM]: "Spam",
@@ -48,11 +51,11 @@ export const FOLDER_DISPLAY_NAMES: Record<string, string> = {
 
 /** Formatted string for tool parameter descriptions (agent + MCP). */
 export const FOLDER_TOOL_DESCRIPTION =
-	"Folder to list: inbox, sent, draft, archive, trash";
+	"Folder to list: inbox, sent, draft, scheduled, archive, trash";
 
 /** Formatted string for move-email tool descriptions. */
 export const MOVE_FOLDER_TOOL_DESCRIPTION =
-	"Target folder: inbox, sent, draft, archive, trash";
+	"Target folder: inbox, sent, draft, scheduled, archive, trash";
 
 /**
  * Look up a display name for a folder ID, falling back to the raw ID

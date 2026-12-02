@@ -34,15 +34,22 @@ import Underline from "@tiptap/extension-underline";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { type ChangeEvent, useCallback, useEffect, useRef } from "react";
+import type { Editor } from "@tiptap/core";
 
 interface RichTextEditorProps {
 	value: string;
 	onChange: (value: string) => void;
+	showToolbar?: boolean;
+	spellCheck?: boolean;
+	onEditorReady?: (editor: Editor | null) => void;
 }
 
 export default function RichTextEditor({
 	value,
 	onChange,
+	showToolbar = true,
+	spellCheck = true,
+	onEditorReady,
 }: RichTextEditorProps) {
 	const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -60,6 +67,7 @@ export default function RichTextEditor({
 		content: value,
 		editorProps: {
 			attributes: {
+				spellcheck: spellCheck ? "true" : "false",
 				class:
 					"prose prose-sm prose-invert max-w-none focus:outline-none min-h-[200px] p-3.5 text-sm text-white [&_blockquote]:border-l-2 [&_blockquote]:border-violet-400 [&_blockquote]:pl-3 [&_blockquote]:text-zinc-300 [&_blockquote]:bg-white/5 [&_blockquote]:py-1 [&_blockquote]:my-2 [&_blockquote]:text-xs [&_blockquote]:rounded-r-sm [&_img]:max-w-full [&_img]:rounded-lg [&_pre]:bg-black/50 [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:font-mono [&_pre]:text-xs",
 			},
@@ -68,6 +76,17 @@ export default function RichTextEditor({
 			onChange(editor.getHTML());
 		},
 	});
+
+	useEffect(() => {
+		onEditorReady?.(editor);
+		return () => onEditorReady?.(null);
+	}, [editor, onEditorReady]);
+
+	useEffect(() => {
+		if (editor && !editor.isDestroyed && editor.view?.dom) {
+			editor.view.dom.setAttribute("spellcheck", spellCheck ? "true" : "false");
+		}
+	}, [editor, spellCheck]);
 
 	useEffect(() => {
 		if (editor && !editor.isDestroyed && value !== editor.getHTML()) {
@@ -122,7 +141,8 @@ export default function RichTextEditor({
 				onChange={handleInlineImageFile}
 			/>
 
-			{/* Full Rich Text Toolbar */}
+			{/* Full Rich Text Toolbar (toggled by Aa button) */}
+			{showToolbar && (
 			<div className="flex flex-wrap items-center gap-0.5 bg-zinc-900/80 px-2 py-1.5 border-b border-white/15 shrink-0">
 				<Tooltip content="Bold" side="bottom" asChild>
 					<Button
@@ -350,6 +370,7 @@ export default function RichTextEditor({
 					/>
 				</Tooltip>
 			</div>
+			)}
 
 			<div className="flex-1 overflow-y-auto">
 				<EditorContent editor={editor} />

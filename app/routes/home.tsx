@@ -15,6 +15,7 @@ import {
   EnvelopeIcon,
   KeyIcon,
   LightningIcon,
+  LockKeyIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   ShieldCheckIcon,
@@ -34,6 +35,7 @@ import { AliasesTab } from "~/components/console/AliasesTab";
 import { RulesTab } from "~/components/console/RulesTab";
 import { ApiKeysTab, WebhooksTab } from "~/components/console/DeveloperTab";
 import { AuditTab, TeamTab } from "~/components/console/AccessAuditTab";
+import { SecurityTab } from "~/components/console/SecurityTab";
 import { queryKeys } from "~/queries/keys";
 import {
   useCreateMailbox,
@@ -46,7 +48,7 @@ export function meta() {
   return [{ title: "Adhi Mail" }];
 }
 
-type ConsoleTab = "mailboxes" | "aliases" | "rules" | "webhooks" | "keys" | "team" | "audit";
+type ConsoleTab = "mailboxes" | "aliases" | "rules" | "webhooks" | "keys" | "team" | "audit" | "security";
 
 export default function HomeRoute() {
   const toastManager = useKumoToastManager();
@@ -192,6 +194,7 @@ export default function HomeRoute() {
     { id: "keys", label: "API Keys", icon: <KeyIcon size={15} />, visible: canManageMail },
     { id: "team", label: "Team & Access", icon: <UsersIcon size={15} />, visible: isElevated },
     { id: "audit", label: "Audit Log", icon: <ShieldCheckIcon size={15} />, visible: isElevated },
+    { id: "security", label: "Security", icon: <LockKeyIcon size={15} />, visible: true },
   ];
 
   const isLoading = !configData;
@@ -218,15 +221,16 @@ export default function HomeRoute() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <a
               href="/api/docs"
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs text-white no-underline transition-colors"
+              aria-label="API Docs"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 px-2.5 sm:px-3 py-1.5 text-xs text-white no-underline transition-colors"
             >
               <BookOpenIcon size={14} className="text-violet-300" />
-              <span>API Docs</span>
+              <span className="hidden sm:inline">API Docs</span>
             </a>
 
             <button
@@ -262,8 +266,8 @@ export default function HomeRoute() {
           </div>
         </div>
 
-        {/* Workspace Navigation Tabs */}
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-white/10">
+        {/* Workspace Navigation Tabs (horizontally scrollable on mobile) */}
+        <div className="mx-auto max-w-5xl px-3 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar snap-x border-t border-white/10">
           {tabs
             .filter((t) => t.visible)
             .map((tab) => {
@@ -307,6 +311,8 @@ export default function HomeRoute() {
           <TeamTab mailboxes={mailboxes} />
         ) : activeTab === "audit" ? (
           <AuditTab />
+        ) : activeTab === "security" ? (
+          <SecurityTab />
         ) : (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

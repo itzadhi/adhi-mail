@@ -53,7 +53,7 @@ export default function MailboxRoute() {
 	}, [mailboxId, closeComposeModal, closePanel, closeSidebar]);
 
 	return (
-		<div className="relative adhi-wash flex h-screen overflow-hidden text-zinc-100">
+		<div className="relative adhi-wash flex h-[100dvh] overflow-hidden text-zinc-100">
 			<BackgroundVideo />
 
 			<CommandPalette onCompose={() => startCompose()} />
@@ -85,7 +85,7 @@ export default function MailboxRoute() {
 			</div>
 
 			{isAgentPanelOpen && (
-				<div className="relative z-20 adhi-agent-panel flex w-full sm:w-[360px] shrink-0 border-l border-white/15 flex-col bg-zinc-950/85 backdrop-blur-xl overflow-hidden">
+				<div className="fixed inset-0 z-40 sm:relative sm:inset-auto sm:z-20 adhi-agent-panel flex w-full sm:w-[360px] shrink-0 sm:border-l border-white/15 flex-col bg-zinc-950/95 sm:bg-zinc-950/85 backdrop-blur-xl overflow-hidden">
 					<AgentSidebar />
 				</div>
 			)}

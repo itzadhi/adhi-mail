@@ -71,7 +71,7 @@
 	"triggers": {
 		"crons": [
 			"0 0 * * *",
-			"*/15 * * * *"
+			"*/5 * * * *"
 		]
 	},
 	"durable_objects": {

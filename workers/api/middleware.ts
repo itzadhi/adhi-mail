@@ -35,6 +35,48 @@ export async function securityHeadersMiddleware(c: Context<ApiContext>, next: Ne
   c.header("X-Content-Type-Options", "nosniff");
   c.header("X-Frame-Options", "DENY");
   c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export async function csrfProtectionMiddleware(c: Context<ApiContext>, next: Next) {
+  if (SAFE_METHODS.has(c.req.method)) {
+    return next();
+  }
+
+  // Only enforce Origin checks when browser cookie auth is present (API keys/Bearer tokens are immune to CSRF)
+  const hasBearer = Boolean(c.req.header("Authorization") || c.req.header("X-Adhi-API-Key"));
+  const hasSessionCookie = Boolean(parseCookie(c.req.header("Cookie"), AUTH_COOKIE));
+  if (!hasBearer && hasSessionCookie) {
+    const reqOrigin = new URL(c.req.url).origin;
+    const originHeader = c.req.header("Origin");
+    const refererHeader = c.req.header("Referer");
+
+    let callerOrigin: string | null = null;
+    if (originHeader) {
+      callerOrigin = originHeader;
+    } else if (refererHeader) {
+      try {
+        callerOrigin = new URL(refererHeader).origin;
+      } catch {
+        callerOrigin = null;
+      }
+    }
+
+    const isAllowedLocal =
+      callerOrigin !== null &&
+      (callerOrigin.startsWith("http://localhost:") ||
+        callerOrigin.startsWith("http://127.0.0.1:") ||
+        callerOrigin === "http://localhost");
+
+    if (callerOrigin && callerOrigin !== reqOrigin && !isAllowedLocal) {
+      return c.json({ error: "Cross-site state mutation blocked", code: "CSRF_REJECTED" }, 403);
+    }
+  }
+
+  return next();
 }
 
 export async function rateLimitMiddleware(c: Context<ApiContext>, next: Next) {
@@ -151,20 +193,33 @@ export async function authMiddleware(c: Context<ApiContext>, next: Next) {
     }
   }
 
-  // 3. Check Session Cookie
+  // 3. Check Session Cookie (including global session revocation check)
   if (!userContext && sessionCookie && c.env.ADHI_AUTH_SECRET) {
     const session = await verifySessionToken(c.env.ADHI_AUTH_SECRET, sessionCookie);
     if (session) {
-      const userRow = await db.getUserById(session.userId);
-      if (userRow && userRow.status === "active") {
-        userContext = {
-          id: userRow.id,
-          email: userRow.email,
-          username: userRow.username,
-          role: userRow.role,
-          status: userRow.status,
-          isPermanentOwner: isPermanentOwner(userRow),
-        };
+      let revoked = false;
+      if (c.env.KV) {
+        try {
+          const revokedBefore = await c.env.KV.get(`revoked_before:${session.userId}`);
+          if (revokedBefore && (session.iat ?? 0) < parseInt(revokedBefore, 10)) {
+            revoked = true;
+          }
+        } catch {
+          // ignore transient KV error
+        }
+      }
+      if (!revoked) {
+        const userRow = await db.getUserById(session.userId);
+        if (userRow && userRow.status === "active") {
+          userContext = {
+            id: userRow.id,
+            email: userRow.email,
+            username: userRow.username,
+            role: userRow.role,
+            status: userRow.status,
+            isPermanentOwner: isPermanentOwner(userRow),
+          };
+        }
       }
     }
   }

@@ -77,6 +77,11 @@
 - **Batch 15: D1 Foreign Key Insertion Order for Attachments & Drafts**
   - Fixed `D1_ERROR: FOREIGN KEY constraint failed` when sending emails with attachments (`workers/api/routes/messages.ts`, `workers/inbound/pipeline.ts`) by ordering D1 inserts as `thread -> message -> attachments`.
   - Fixed `POST /:mailboxId/drafts` and folder/move handlers to resolve `mailbox.id`, upsert `threads`, normalize `draft`/`drafts` folder slugs, and handle draft overwrites cleanly.
+- **Batch 16: Mobile View, Auth Overhaul, Security Hardening & Gmail-Style Composer**
+  - Upgraded login & registration (`app/routes/login.tsx`, `workers/api/routes/auth.ts`, `workers/auth/tokens.ts`) with Sign In (Email/Handle + Password, 2FA, or OTP), Create Account with live `@itzadhi.in` handle availability check + password strength meter + email verification, and Password Reset.
+  - Hardened security (`workers/api/middleware.ts`, `app/components/console/SecurityTab.tsx`): PBKDF2-SHA256 (100k iterations) password hashing, 5-attempt OTP/login lockouts, CSRF `Origin` validation for cookie mutations, global session revocation (`logout-all`), strict HSTS/`Permissions-Policy` headers, and localhost-only dev fallbacks.
+  - Upgraded `ComposePanel` & `ComposeMenus` (`app/components/compose/ComposeMenus.tsx`, `workers/api/routes/messages.ts`, `workers/queue/consumer.ts`, `app/routes/confidential.tsx`): split Send + Schedule Send (cron `*/5 * * * *`), Minimize/Fullscreen (`Default to full screen`), `Aa` formatting toggle, AI Write, Attachments, Link/Emoji popovers, Confidential Mode (expiring KV + optional passcode), Signature editor, Plain text mode, Print, Spell check, Labels, and Help me schedule.
+  - Upgraded mobile responsiveness across `home.tsx`, `mailbox.tsx` (`100dvh`), `Sidebar.tsx`, `Header.tsx`, `AgentSidebar.tsx`, and `email-list.tsx` (floating Compose FAB).
 
 ## Status: Deployed to Production
 - **D1 Database:** `adhi-mail-db` (`0ae8b4a9-1d3b-43c1-bc72-30d0f55d2719`) with migrations `0001` and `0002` applied.

@@ -54,3 +54,8 @@
 - **Bug / Failure:** Sending an email with an attachment (`AI Prac File (1)_merged.pdf`) or saving a draft failed with `D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT_FOREIGNKEY`.
 - **Root Cause:** `attachments` declares `message_id REFERENCES messages(id)` and `messages` declares `thread_id REFERENCES threads(id)` and `folder_id REFERENCES folders(id)`, yet attachment inserts ran before `upsertThread`/`createMessage`, and the draft route skipped `upsertThread` while using raw email slugs instead of `mailbox.id`.
 - **Preventive Rule:** Always perform D1 inserts strictly in parent-to-child foreign-key order (`mailbox -> folder -> thread -> message -> attachments`) and resolve canonical `mailbox.id` / `folder.id` before every write.
+
+### 12. Strict TypeScript Buffer & Component Variant Contracts Under `tsc -b`
+- **Bug / Failure:** `Uint8Array.from(...)` returned `Uint8Array<ArrayBufferLike>` incompatible with `BufferSource` in strict Workers TypeScript, and `SignatureSettings` / Kumo `Button` variants caused compile errors.
+- **Root Cause:** Passing loosely typed buffers to WebCrypto `deriveBits` and assuming settings objects were raw strings or unsupported button variant names (`"danger"` vs `"destructive"`).
+- **Preventive Rule:** Allocate WebCrypto inputs via `new Uint8Array(new ArrayBuffer(...))` and reuse generated UI component/schema types (`SignatureSettings`, `"destructive"`) directly.

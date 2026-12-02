@@ -6,6 +6,7 @@ import { Badge, Button, Dialog, Input, Tooltip } from "@cloudflare/kumo";
 import {
 	ArchiveIcon,
 	CaretLeftIcon,
+	ClockIcon,
 	FileIcon,
 	FolderIcon,
 	PaperPlaneTiltIcon,
@@ -26,6 +27,7 @@ const FOLDER_ICONS: Record<string, React.ReactNode> = {
 	[Folders.INBOX]: <TrayIcon size={18} weight="regular" />,
 	[Folders.SENT]: <PaperPlaneTiltIcon size={18} weight="regular" />,
 	[Folders.DRAFT]: <FileIcon size={18} weight="regular" />,
+	[Folders.SCHEDULED]: <ClockIcon size={18} weight="regular" />,
 	[Folders.ARCHIVE]: <ArchiveIcon size={18} weight="regular" />,
 	[Folders.TRASH]: <TrashIcon size={18} weight="regular" />,
 };
@@ -34,6 +36,7 @@ const SYSTEM_FOLDER_LINKS = [
 	{ id: Folders.INBOX, label: "Inbox" },
 	{ id: Folders.SENT, label: "Sent" },
 	{ id: Folders.DRAFT, label: "Drafts" },
+	{ id: Folders.SCHEDULED, label: "Scheduled" },
 	{ id: Folders.ARCHIVE, label: "Archive" },
 	{ id: Folders.TRASH, label: "Trash" },
 ];
@@ -245,11 +248,19 @@ export default function Sidebar() {
 					<span>Automation Rules</span>
 					<span className="font-mono text-[10px] text-zinc-400">⚡</span>
 				</NavLink>
+				<NavLink
+					to="/?tab=security"
+					onClick={handleNavClick}
+					className="flex items-center justify-between px-2.5 py-2 sm:py-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/10 no-underline transition-colors"
+				>
+					<span>Account Security</span>
+					<span className="font-mono text-[10px] text-zinc-400">🔒</span>
+				</NavLink>
 				<a
 					href="/api/docs"
 					target="_blank"
 					rel="noreferrer"
-					className="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/10 no-underline transition-colors"
+					className="flex items-center justify-between px-2.5 py-2 sm:py-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/10 no-underline transition-colors"
 				>
 					<span>API Docs</span>
 					<span className="font-mono text-[10px] text-zinc-400">↗</span>

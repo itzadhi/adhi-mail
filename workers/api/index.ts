@@ -4,6 +4,7 @@ import { cors } from "hono/cors";
 import type { ApiContext } from "./middleware";
 import {
   securityHeadersMiddleware,
+  csrfProtectionMiddleware,
   rateLimitMiddleware,
   authMiddleware,
 } from "./middleware";
@@ -19,6 +20,7 @@ import { webhooksRouter } from "./routes/webhooks";
 import { keysRouter } from "./routes/keys";
 import { auditRouter } from "./routes/audit";
 import { aiRouter } from "./routes/ai";
+import { confidentialRouter } from "./routes/confidential";
 import { openapiRouter } from "./openapi";
 import { rustConfig, rustHealth, rustRouteDispatch } from "../rust/bridge";
 
@@ -53,8 +55,9 @@ api.use(
   })
 );
 
-// 2. Security Headers, Rust WASM Route Telemetry, & Rate Limiting
+// 2. Security Headers, CSRF Origin Check, Rust WASM Route Telemetry, & Rate Limiting
 api.use("*", securityHeadersMiddleware);
+api.use("*", csrfProtectionMiddleware);
 api.use("*", async (c, next) => {
   const dispatch = rustRouteDispatch(c.req.method, c.req.path);
   c.header("X-Adhi-Runtime", dispatch.runtime);
@@ -78,11 +81,13 @@ const handleConfig = (c: any) => {
 api.get("/v1/config", handleConfig);
 api.get("/config", handleConfig);
 
-// 4. Public Auth Routes (OTP request & verify) & Authenticated /me
-api.use("/v1/auth/me", authMiddleware);
-api.use("/auth/me", authMiddleware);
+// 4. Public Auth & Confidential Viewer Routes & Authenticated security routes
+for (const path of ["/v1/auth/me", "/auth/me", "/v1/auth/change-password", "/auth/change-password", "/v1/auth/toggle-2fa", "/auth/toggle-2fa", "/v1/auth/logout-all", "/auth/logout-all"]) {
+  api.use(path, authMiddleware);
+}
 api.route("/v1/auth", authRouter);
 api.route("/auth", authRouter);
+api.route("/v1/confidential", confidentialRouter);
 
 // 4.5. Legacy auth aliases for SPA client
 api.use("/auth/api-keys/*", authMiddleware);

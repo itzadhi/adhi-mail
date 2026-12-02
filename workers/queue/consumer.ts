@@ -3,6 +3,7 @@ import type { MessageBatch } from "@cloudflare/workers-types";
 import type { Env } from "../types";
 import { Database } from "../db/client";
 import { dispatchWebhook } from "../webhooks/dispatcher";
+import { sendEmail } from "../email-sender";
 
 export async function handleQueueMessage(
   batch: MessageBatch<any>,
@@ -61,13 +62,78 @@ export async function handleCronTrigger(
   const db = new Database(env.DB);
   const now = new Date().toISOString();
 
-  // 1. Process Snoozed Emails (unsnooze if snoozed_until <= now)
+  // 1. Process Scheduled Outbound Emails & Snoozed Inbox Emails (snoozed_until <= now)
   try {
-    await env.DB.prepare(
-      "UPDATE messages SET snoozed_until = NULL, folder_id = 'fld_inbox_primary' WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?1"
+    const due = await env.DB.prepare(
+      "SELECT id, mailbox_id FROM messages WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?1"
     )
       .bind(now)
-      .run();
+      .all<{ id: string; mailbox_id: string }>();
+
+    for (const row of due.results || []) {
+      const schedRaw = env.KV ? await env.KV.get(`sched:${row.id}`) : null;
+      if (schedRaw) {
+        try {
+          const payload = JSON.parse(schedRaw) as any;
+          const attachments: any[] = [];
+          for (const ref of payload.attachments || []) {
+            const bytes = await env.KV.get(ref.kvKey, { type: "arrayBuffer" });
+            if (bytes) {
+              const u8 = new Uint8Array(bytes);
+              let bin = "";
+              for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+              attachments.push({
+                filename: ref.filename,
+                type: ref.mimetype,
+                content: btoa(bin),
+                disposition: ref.disposition,
+                contentId: ref.contentId || undefined,
+              });
+            }
+          }
+          if (env.EMAIL) {
+            await sendEmail(env.EMAIL, {
+              to: payload.to,
+              cc: payload.cc,
+              bcc: payload.bcc,
+              from: payload.from,
+              subject: payload.subject,
+              text: payload.text,
+              html: payload.html,
+              attachments,
+              headers: payload.headers,
+            });
+          }
+          let sentFolder = await db.getFolderBySlug(row.mailbox_id, "sent");
+          if (!sentFolder) {
+            sentFolder = {
+              id: `fld_sent_${row.mailbox_id}`,
+              mailbox_id: row.mailbox_id,
+              name: "Sent",
+              slug: "sent",
+              is_system: 1,
+              created_at: now,
+            };
+            await db.createFolder(sentFolder);
+          }
+          await env.DB.prepare(
+            "UPDATE messages SET snoozed_until = NULL, folder_id = ?1, date = ?2, dev_metadata_json = '{}' WHERE id = ?3"
+          )
+            .bind(sentFolder.id, now, row.id)
+            .run();
+          await env.KV.delete(`sched:${row.id}`);
+        } catch {
+          // Leave scheduled row intact for next cron retry
+        }
+      } else {
+        const inboxFolder = await db.getFolderBySlug(row.mailbox_id, "inbox");
+        await env.DB.prepare(
+          "UPDATE messages SET snoozed_until = NULL, folder_id = ?1 WHERE id = ?2"
+        )
+          .bind(inboxFolder?.id || `fld_inbox_${row.mailbox_id}`, row.id)
+          .run();
+      }
+    }
   } catch {}
 
   // 2. Cleanup expired aliases (mark is_active = 0)

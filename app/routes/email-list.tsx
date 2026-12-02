@@ -7,6 +7,7 @@ import {
 	ArchiveIcon,
 	ArrowBendUpLeftIcon,
 	ArrowsClockwiseIcon,
+	ClockIcon,
 	EnvelopeOpenIcon,
 	EnvelopeSimpleIcon,
 	FileIcon,
@@ -65,6 +66,12 @@ const FOLDER_EMPTY_STATES: Record<
 		icon: <FileIcon size={48} weight="thin" className="text-kumo-subtle" />,
 		title: "No drafts",
 		description: "Emails you're still working on will be saved here.",
+		showCompose: true,
+	},
+	[Folders.SCHEDULED]: {
+		icon: <ClockIcon size={48} weight="thin" className="text-kumo-subtle" />,
+		title: "No scheduled emails",
+		description: "Use the arrow next to Send to schedule delivery for later.",
 		showCompose: true,
 	},
 	[Folders.ARCHIVE]: {
@@ -513,6 +520,19 @@ export default function EmailListRoute() {
 					<span>j/k Navigate · s Star · c Compose · r Refresh</span>
 					<span>/ Search · ⌘K Commands</span>
 				</div>
+
+				{/* Mobile Floating Compose Button */}
+				{!isPanelOpen && (
+					<button
+						type="button"
+						onClick={() => startCompose()}
+						aria-label="Compose new email"
+						className="md:hidden fixed bottom-5 right-5 z-20 inline-flex items-center gap-2 rounded-full bg-violet-600 hover:bg-violet-500 active:scale-95 px-4 py-3 text-sm font-semibold text-white shadow-xl shadow-violet-950/60 ring-1 ring-white/20 transition-all cursor-pointer"
+					>
+						<PencilSimpleIcon size={18} />
+						<span>Compose</span>
+					</button>
+				)}
 		</MailboxSplitView>
 	);
 }

@@ -3,7 +3,7 @@
 //     https://opensource.org/licenses/Apache-2.0
 
 import { Button, Input, Tooltip } from "@cloudflare/kumo";
-import { ListIcon, MagnifyingGlassIcon, SparkleIcon, XIcon } from "@phosphor-icons/react";
+import { ListIcon, MagnifyingGlassIcon, PencilSimpleIcon, SparkleIcon, XIcon } from "@phosphor-icons/react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useUIStore } from "~/hooks/useUIStore";
@@ -18,7 +18,7 @@ export default function Header() {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [searchParams] = useSearchParams();
-	const { toggleSidebar, isAgentPanelOpen, toggleAgentPanel } = useUIStore();
+	const { toggleSidebar, isAgentPanelOpen, toggleAgentPanel, startCompose } = useUIStore();
 
 	// Global "/" shortcut to focus search
 	useEffect(() => {
@@ -125,7 +125,17 @@ export default function Header() {
 			</div>
 
 			{/* Search toggle button - mobile only, hidden when search is expanded */}
-			{!isSearchExpanded && (
+			{isSearchExpanded ? (
+				<Button
+					variant="ghost"
+					shape="square"
+					size="sm"
+					icon={<XIcon size={18} />}
+					onClick={() => setIsSearchExpanded(false)}
+					aria-label="Close search"
+					className="md:hidden shrink-0"
+				/>
+			) : (
 				<Button
 					variant="ghost"
 					shape="square"
@@ -137,7 +147,16 @@ export default function Header() {
 				/>
 			)}
 
-			<div className="flex items-center gap-2 ml-auto shrink-0">
+			<div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
+				<Button
+					variant="ghost"
+					shape="square"
+					size="sm"
+					icon={<PencilSimpleIcon size={18} />}
+					onClick={() => startCompose()}
+					aria-label="Compose"
+					className="md:hidden shrink-0"
+				/>
 				<button
 					type="button"
 					onClick={toggleAgentPanel}
