@@ -366,6 +366,22 @@ authRouter.get("/check-handle", async (c) => {
   });
 });
 
+async function checkAndSetOtpCooldown(kv: KVNamespace | undefined, email: string): Promise<string | null> {
+  if (!kv) return null;
+  const key = `otp_cd:${email}`;
+  const raw = await kv.get(key);
+  if (raw) {
+    const lastSentAt = parseInt(raw, 10);
+    if (Number.isFinite(lastSentAt) && Date.now() - lastSentAt < 30_000) {
+      const waitSec = Math.max(1, Math.ceil((30_000 - (Date.now() - lastSentAt)) / 1000));
+      return `Please wait ${waitSec}s before requesting another verification code.`;
+    }
+  }
+  // Cloudflare KV requires expirationTtl >= 60 seconds
+  await kv.put(key, String(Date.now()), { expirationTtl: 60 });
+  return null;
+}
+
 // Password-based Registration (requires email OTP verification before activation)
 authRouter.post("/register", async (c) => {
   const body = RegisterSchema.parse(await c.req.json());
@@ -392,13 +408,12 @@ authRouter.post("/register", async (c) => {
     return c.json({ error: `${handleEmail} is already taken. Choose another handle.`, code: "HANDLE_TAKEN" }, 409);
   }
 
-  if (c.env.KV) {
-    const cooldown = await c.env.KV.get(`otp_cd:${email}`);
-    if (cooldown) {
-      return c.json({ error: "Please wait 30 seconds before requesting another verification code.", code: "RATE_LIMITED" }, 429);
-    }
-    await c.env.KV.put(`otp_cd:${email}`, "1", { expirationTtl: 30 });
+  const cooldownError = await checkAndSetOtpCooldown(c.env.KV, email);
+  if (cooldownError) {
+    return c.json({ error: cooldownError, code: "RATE_LIMITED" }, 429);
+  }
 
+  if (c.env.KV) {
     const passwordHash = await hashPassword(body.password);
     const pending: PendingRegistration = {
       email,
@@ -506,12 +521,9 @@ authRouter.post("/request-otp", async (c) => {
     return c.json({ error: "Account suspended or revoked.", code: "ACCOUNT_INACTIVE" }, 403);
   }
 
-  if (c.env.KV) {
-    const cooldown = await c.env.KV.get(`otp_cd:${email}`);
-    if (cooldown) {
-      return c.json({ error: "Please wait 30 seconds before requesting another code.", code: "RATE_LIMITED" }, 429);
-    }
-    await c.env.KV.put(`otp_cd:${email}`, "1", { expirationTtl: 30 });
+  const cooldownError = await checkAndSetOtpCooldown(c.env.KV, email);
+  if (cooldownError) {
+    return c.json({ error: cooldownError, code: "RATE_LIMITED" }, 429);
   }
 
   const { code, sent } = await sendOtpEmail(

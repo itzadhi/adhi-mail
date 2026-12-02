@@ -59,3 +59,8 @@
 - **Bug / Failure:** `Uint8Array.from(...)` returned `Uint8Array<ArrayBufferLike>` incompatible with `BufferSource` in strict Workers TypeScript, and `SignatureSettings` / Kumo `Button` variants caused compile errors.
 - **Root Cause:** Passing loosely typed buffers to WebCrypto `deriveBits` and assuming settings objects were raw strings or unsupported button variant names (`"danger"` vs `"destructive"`).
 - **Preventive Rule:** Allocate WebCrypto inputs via `new Uint8Array(new ArrayBuffer(...))` and reuse generated UI component/schema types (`SignatureSettings`, `"destructive"`) directly.
+
+### 13. Cloudflare KV Minimum `expirationTtl` (60 Seconds)
+- **Bug / Failure:** `request-otp` and `register` threw `KV PUT failed: 400 Invalid expiration_ttl of 30. Expiration TTL must be at least 60.`
+- **Root Cause:** Cloudflare KV rejects any `expirationTtl` below 60 seconds.
+- **Preventive Rule:** Always pass `expirationTtl >= 60` to `env.KV.put()` and store a millisecond timestamp inside the value when enforcing sub-minute cooldowns (like 30s).
